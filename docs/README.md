@@ -1,0 +1,33 @@
+# Bounded in-memory messaging
+
+The initial gateway is process-local, ephemeral and used in one event loop. A peer is an identity, a session is a logical interaction and a connection has a bounded receive queue. Sessions survive individual connection closure until explicitly closed. There is no credential-based resumption, persistence, authentication or WebSocket adapter in this foundation.
+
+```python
+import asyncio
+from serve_gateway import Gateway, Limits
+
+async def example():
+    gateway = Gateway(Limits(queue_size=8))
+    try:
+        session = gateway.open_session("example")
+        connection = gateway.connect(session.id)
+        gateway.subscribe(connection.id, "updates")
+        report = gateway.publish("updates", b"hello", sender=connection.id)
+        print(report, (await connection.receive()).payload)
+    finally:
+        gateway.close()
+
+asyncio.run(example())
+```
+
+Run `uv run serve-gateway --demo` for a complete bounded example. Registry/Transport/Relay protocols define replaceable seams; the base implementation never imports a server or supervisor.
+
+## Delivery and capacity
+
+Messages carry immutable bytes, a channel, optional source peer and a generated ID. IDs distinguish messages; they do not promise deduplication or durable delivery. `publish` synchronously attempts every subscriber queue without blocking. Its DeliveryReport lists accepted and rejected connection IDs; a full queue rejects that delivery while other subscribers may succeed. The caller decides whether and how to retry. Per-connection accepted message order follows publish order. Cancellation/disconnect may discard an in-flight delivery; there are no acknowledgements, replay or exactly-once guarantees.
+
+Defaults bound peers/sessions/channels to 128 each, connections to 256, total subscriptions to 1024, queue slots to 16 per connection and payloads to 64 KiB. Identifiers have 1-128 characters without ASCII whitespace/control characters. Positive integer budgets reject booleans. CapacityError rejects registrations, subscriptions or oversized messages before mutation. Subscribing twice is idempotent; no hidden backlog is created.
+
+Disconnect releases subscriptions, discards queued messages and wakes all receive waiters with ConnectionClosed. Closing a session disconnects its connections; the last session removes its peer. Closing a gateway releases all registrations. Missing IDs raise KeyError. The owner must close sessions explicitly; expiry/resumption and cross-worker distribution are later milestones. Peer IDs are supplied by the caller and are not authenticated identities. Apply authorization before exposing messaging to untrusted clients.
+
+See [development and releases](development.md) and the [implementation plan](../IMPLEMENTATION_PLAN.md).
