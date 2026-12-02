@@ -12,6 +12,8 @@ uv run --locked python scripts/check_distributions.py
 
 Run affected tests after behavior changes. Linux/macOS CI runs the relevant suite and both installed artifact smokes. Distribution checks verify name/version/Python/license/dependency metadata, source contents, console entry points and isolated API execution. Installed verification runs outside the checkout with isolated import paths. Expensive conformance/fuzz/load/soak profiles arrive through the roadmap's qualification tasks.
 
+The [optional browser profile](browser-qualification.md) installs a separate development group and runs native Chromium/Firefox data channels; it is not part of a base package installation.
+
 ## Release procedure
 
 1. Complete the owning milestone and record tests, source revision and operational limits in its issues/PRs.

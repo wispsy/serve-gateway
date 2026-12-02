@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      browser_qualification:
+        description: Run the optional real-browser signaling profile
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +19,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  browsers:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.browser_qualification }}
+    uses: ./.github/workflows/signaling.yaml
   verify:
     name: Verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

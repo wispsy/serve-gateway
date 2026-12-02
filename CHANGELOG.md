@@ -1,5 +1,10 @@
 # Release notes
 
+## Browser qualification — unreleased
+
+- Packaged bounded browser client and private loopback authentication/health fixture with explicit control opt-in.
+- Development-only Chromium/Firefox qualification for timeout/retry, direct data with signaling offline, reconnect and current grant enforcement.
+
 ## Optional browser signaling — unreleased
 
 - Authorized opaque peer discovery and browser-native offer/answer/ICE forwarding through bounded gateway channels.
