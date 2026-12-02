@@ -13,7 +13,7 @@ The gateway supplies bounded transport-independent state and explicit policy sea
 | Reconnect storms | Quota state survives disconnect until inactive TTL; reconnecting spends the same command window. Registry capacity refuses new identities instead of evicting active ones. |
 | Malformed envelopes | Strict version/type/field/base64/binary bounds, duplicate-field and non-finite-number refusal, finite decode inputs and seeded fuzz regression gates. |
 | Diagnostic leakage | Aggregate principal status has no principal/channel/token values. Provider failures emit fixed codes/messages; exception text is not serialized or logged. Fixture credentials/private application logs never enter security receipts. |
-| Discovery/signaling abuse | There is no public discovery/signaling service in this gate. GW-10 must add explicit discovery/negotiation authorization and state budgets before exposing those features; optional relay/native scope retains its approval gates. |
+| Discovery/signaling abuse | The optional [signaling layer](signaling.md) requires mutually authorized opaque discovery, fixed negotiation/peer expiry, sequence and candidate budgets, and current grant checks before queued output. SDP/ICE is disclosed only to authorized participants; relay/native scope retains its approval gates. |
 
 GatewayApp does not infer trusted origins from proxy headers. Socket/proxy trust belongs to the selected ASGI server/ingress; allowed origins are explicit application policy. TLS and operating-system isolation also remain with their owners. Per-principal quotas cannot authenticate a principal or replace a tenant/channel permission check.
 

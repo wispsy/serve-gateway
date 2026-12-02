@@ -1,0 +1,58 @@
+name: Browser signaling qualification
+
+on:
+  pull_request:
+    paths:
+      - src/serve_gateway/signaling*.py
+      - src/serve_gateway/web/**
+      - scripts/qualify_signaling.py
+      - tests/test_signaling*.py
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/signaling.yaml
+  push:
+    branches: [main]
+    paths:
+      - src/serve_gateway/signaling*.py
+      - src/serve_gateway/web/**
+      - scripts/qualify_signaling.py
+      - tests/test_signaling*.py
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/signaling.yaml
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-signaling-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browsers:
+    name: Chromium and Firefox data channels
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - name: Install locked development browser tools
+        run: |
+          python -m pip install uv==0.13.9
+          uv sync --locked --group browser-qualification --no-editable
+          uv run --locked --group browser-qualification --no-editable python -m playwright install --with-deps chromium firefox
+      - name: Verify native two-browser negotiation, privacy and direct delivery
+        run: uv run --locked --group browser-qualification --no-editable python -I scripts/qualify_signaling.py --require-installed --output reports/signaling.json
+      - name: Retain sanitized browser qualification receipt
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: browser-signaling
+          path: reports/signaling.json
+          if-no-files-found: error

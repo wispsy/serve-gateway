@@ -19,3 +19,5 @@ uv run python -m unittest discover -s tests -v
 [Configuration, diagnostics and recovery](docs/operations.md) covers strict typed profiles, aggregate events, liveness/readiness and reconciled adapter replacement.
 
 [Core compatibility and guarantees](docs/stability.md) records the v1 API, delivery/recovery contract and qualification evidence requirements.
+
+[Optional browser discovery and signaling](docs/signaling.md) provides authorized opaque peer discovery and bounded browser-native offer/answer/ICE forwarding through gateway channels.
