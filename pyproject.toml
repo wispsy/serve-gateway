@@ -25,3 +25,13 @@ Documentation = "https://github.com/wispsy/serve-gateway/tree/main/docs"
 
 [tool.uv.build-backend]
 source-include = ["tests/**", "docs/**", "scripts/**", "IMPLEMENTATION_PLAN.md", "CHANGELOG.md"]
+
+[tool.uv.sources]
+serve-asgi = { git = "https://github.com/wispsy/serve-asgi", rev = "2aff3edd2c933115bd536b1c7bfa141ae81b0213" }
+
+[dependency-groups]
+qualification = [
+    "serve-asgi",
+    "uvicorn==0.55.0",
+    "websockets==17.4",
+]

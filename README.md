@@ -1,6 +1,6 @@
 # serve-gateway
 
-Transport-independent peers, sessions, channels and bounded messaging.
+Transport-independent peers, sessions, channels and bounded messaging, with an authenticated ASGI adapter and optional resumable sessions.
 
 Python >=3.14. Linux and macOS are the initial qualification targets. No external Python runtime dependencies. The current 0.1.0 source label is unreleased; the initial APIs are a bounded developer foundation.
 
