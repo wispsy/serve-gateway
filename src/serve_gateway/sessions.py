@@ -1,7 +1,7 @@
 """Bounded process-local sessions, rotating credentials and ordered replay."""
 
 from collections import deque
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 import hashlib
 import hmac
 import math
@@ -99,12 +99,18 @@ class SessionGateway(Gateway):
     limits bound identities/connections/channels and *logical* subscriptions.
     """
 
-    def __init__(self, limits=None, *, policy=None, credentials=None, clock=time.monotonic):
-        super().__init__(limits)
+    def __init__(self, limits=None, *, policy=None, credentials=None, clock=time.monotonic, observer=None):
+        super().__init__(limits, observer=observer)
         self.policy = policy or SessionPolicy()
         self.credentials = credentials or TokenCredentials()
         self.clock = clock
         self._states: dict[str, _State] = {}
+
+    @property
+    def status(self):
+        return replace(super().status,
+                       replay_messages=sum(len(s.replay) for s in self._states.values()),
+                       replay_bytes=sum(s.replay_bytes for s in self._states.values()))
 
     def _links(self, session_id):
         return tuple(c for c in self._connections.values() if c.session_id == session_id)
@@ -287,6 +293,9 @@ class SessionGateway(Gateway):
                 else:
                     connection._queue.put_nowait(message)
                     delivered.append(connection.id)
+        self._delivered += len(delivered)
+        self._rejected += len(rejected)
+        self._emit("message.delivered")
         return DeliveryReport(tuple(delivered), tuple(rejected))
 
     def disconnect(self, connection_id: str) -> None:
@@ -294,6 +303,7 @@ class SessionGateway(Gateway):
         connection._close()
         if not self._links(connection.session_id):
             self._states[connection.session_id].offline_since = self.clock()
+        self._emit("connection.closed")
 
     def close_session(self, session_id: str) -> None:
         for channel in tuple(self._states[session_id].channels):

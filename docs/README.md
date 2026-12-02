@@ -45,3 +45,5 @@ See [development and releases](development.md) and the [implementation plan](../
 [Gateway security and abuse policy](security.md) covers principal quotas, identity/replay threats, redacted failures and seeded regression gates.
 
 [Sustained messaging load](load.md) defines mixed fan-out, slow-consumer, reconnect and cross-worker workloads with finite regression gates.
+
+[Configuration, diagnostics and recovery](operations.md) covers strict typed profiles, aggregate events, liveness/readiness and reconciled adapter replacement.

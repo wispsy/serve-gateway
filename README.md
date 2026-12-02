@@ -15,3 +15,5 @@ uv run python -m unittest discover -s tests -v
 ```
 
 [Development and releases](docs/development.md) describes testing, artifact checks and Trusted Publishing. Protocol/security/production claims depend on their explicit qualification issues.
+
+[Configuration, diagnostics and recovery](docs/operations.md) covers strict typed profiles, aggregate events, liveness/readiness and reconciled adapter replacement.

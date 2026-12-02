@@ -9,6 +9,7 @@ import logging
 import inspect
 import struct
 
+from .diagnostics import AppStatus, GatewayEvent, notify
 from .gateway import CapacityError, Gateway
 from .models import ConnectionClosed, identifier
 from .sessions import SessionError, SessionGateway, SessionMessage
@@ -131,7 +132,7 @@ def encode(value, limits, *, payload=None, binary=False):
 
 
 class GatewayApp:
-    def __init__(self, gateway=None, *, authenticate, authorize, allowed_origins=(), allow_missing_origin=False, limits=None, publisher=None, principal_policy=None):
+    def __init__(self, gateway=None, *, authenticate, authorize, allowed_origins=(), allow_missing_origin=False, limits=None, publisher=None, principal_policy=None, observer=None, readiness=None):
         if not callable(authenticate) or not callable(authorize):
             raise ValueError("explicit asynchronous authentication and authorization callbacks are required")
         self.gateway = gateway if gateway is not None else Gateway()
@@ -150,6 +151,27 @@ class GatewayApp:
         self._active = {}
         self._slots = 0
         self._shutdown = asyncio.Event()
+        if readiness is not None and (not callable(readiness) or inspect.iscoroutinefunction(readiness)):
+            raise ValueError("readiness must be a synchronous callable")
+        self._readiness = readiness
+        self._observer = observer
+        self._live = True
+        self._accepted = self._rejected = self._failures = 0
+
+    @property
+    def status(self):
+        live = self._live
+        ready = live and not self._shutdown.is_set() and self.gateway.status.live
+        if ready and self._readiness is not None:
+            try:
+                ready = self._readiness() is True
+            except Exception:
+                ready = False
+        return AppStatus(live, ready, self._slots, self._accepted, self._rejected,
+                         self._failures, self.gateway.status)
+
+    def _emit(self, name, connection_id=None):
+        notify(self._observer, GatewayEvent(name, self.status, connection_id))
 
     async def _allowed(self, peer, action, channel):
         try:
@@ -185,14 +207,18 @@ class GatewayApp:
             while True:
                 event = await receive()
                 if event["type"] == "lifespan.startup":
+                    self._emit("app.started")
                     await send({"type": "lifespan.startup.complete"})
                 elif event["type"] == "lifespan.shutdown":
                     self._shutdown.set()
+                    self._emit("app.draining")
                     if self._owns_gateway:
                         self.gateway.close()
                     async with asyncio.timeout(self.limits.timeout_send):
                         while self._slots:
                             await asyncio.sleep(0.01)
+                    self._live = False
+                    self._emit("app.stopped")
                     await send({"type": "lifespan.shutdown.complete"})
                     return
             return
@@ -203,12 +229,14 @@ class GatewayApp:
         if scope["type"] != "websocket":
             raise ValueError("unsupported ASGI scope")
         async def deny(code=1008):
+            self._rejected += 1
+            self._emit("connection.rejected")
             try:
                 async with asyncio.timeout(self.limits.timeout_send):
                     await send({"type": "websocket.close", "code": code})
             except (OSError, TimeoutError):
                 pass
-        if self._shutdown.is_set() or self._slots >= self.limits.max_connections:
+        if not self.status.ready or self._slots >= self.limits.max_connections:
             await deny(1013)
             return
         self._slots += 1
@@ -308,6 +336,8 @@ class GatewayApp:
                 session = self.gateway.open_session(peer)
                 connection = self.gateway.connect(session.id)
             self._active[connection.id] = overloaded
+            self._accepted += 1
+            self._emit("connection.accepted", connection.id)
             if lease is None:
                 await emit({"v": 1, "op": "connected", "session": session.id})
             else:
@@ -378,6 +408,7 @@ class GatewayApp:
                         else:
                             async with asyncio.timeout(self.limits.timeout_send):
                                 report = await self.publisher(channel, payload, sender=connection.id)
+                        self._emit("message.published", connection.id)
                         await emit(reply | {"op": "published", "overflow": bool(report.rejected)})
             async def outgoing():
                 while True:
@@ -403,7 +434,9 @@ class GatewayApp:
                     except TimeoutError:
                         closing = 1013
                     except OSError:
-                        pass
+                        self._failures += 1
+                        self._emit("adapter.unavailable", connection.id)
+                        closing = 1013
         except CapacityError:
             if not accepted:
                 await deny(1013)
@@ -422,11 +455,15 @@ class GatewayApp:
         except ConnectionClosed:
             closing = 1001
         except (OSError, TimeoutError):
+            self._failures += 1
+            self._emit("adapter.unavailable", connection.id if connection else None)
             if accepted:
                 closing = 1013
             else:
                 await deny()
         except Exception:
+            self._failures += 1
+            self._emit("operation.failed", connection.id if connection else None)
             logger.error("Gateway operation failed")
             if accepted:
                 closing = 1011
@@ -450,6 +487,7 @@ class GatewayApp:
                 except (OSError, TimeoutError):
                     pass
             self._slots -= 1
+            self._emit("connection.closed", connection.id if connection else None)
             if principal_attached:
                 try:
                     self.principal_policy.disconnect(peer)
