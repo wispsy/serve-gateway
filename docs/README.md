@@ -31,3 +31,5 @@ Defaults bound peers/sessions/channels to 128 each, connections to 256, total su
 Disconnect releases subscriptions, discards queued messages and wakes all receive waiters with ConnectionClosed. Closing a session disconnects its connections; the last session removes its peer. Closing a gateway releases all registrations. Missing IDs raise KeyError. The owner must close sessions explicitly; expiry/resumption and cross-worker distribution are later milestones. Peer IDs are supplied by the caller and are not authenticated identities. Apply authorization before exposing messaging to untrusted clients.
 
 See [development and releases](development.md) and the [implementation plan](../IMPLEMENTATION_PLAN.md).
+
+[Initial developer qualification](qualification-v0.1.md) records the foundation release-review scope and reproduction commands.
