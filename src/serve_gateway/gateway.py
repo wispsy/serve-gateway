@@ -3,6 +3,7 @@
 from dataclasses import dataclass, fields
 from types import MappingProxyType
 
+from .diagnostics import GatewayEvent, GatewayStatus, notify
 from .models import Channel, Connection, DeliveryReport, Message, Peer, PrincipalUsage, Session, Subscription, identifier
 
 
@@ -28,7 +29,7 @@ class Limits:
 
 
 class Gateway:
-    def __init__(self, limits: Limits | None = None) -> None:
+    def __init__(self, limits: Limits | None = None, *, observer=None) -> None:
         self.limits = limits or Limits()
         self._peers: dict[str, Peer] = {}
         self._sessions: dict[str, Session] = {}
@@ -36,6 +37,18 @@ class Gateway:
         self._channels: dict[str, set[str]] = {}
         self._subscriptions = 0
         self._closed = False
+        self._observer = observer
+        self._delivered = self._rejected = 0
+
+    @property
+    def status(self):
+        return GatewayStatus(not self._closed, len(self._peers), len(self._sessions),
+                             len(self._connections), len(self._channels), self._subscriptions,
+                             sum(c._queue.qsize() for c in self._connections.values()),
+                             self._delivered, self._rejected)
+
+    def _emit(self, name):
+        notify(self._observer, GatewayEvent(name, self.status))
 
     @property
     def peers(self):
@@ -80,6 +93,7 @@ class Gateway:
         self._peers.setdefault(peer_id, Peer(peer_id))
         session = Session(peer_id)
         self._sessions[session.id] = session
+        self._emit("session.opened")
         return session
 
     def connect(self, session_id: str) -> Connection:
@@ -89,6 +103,7 @@ class Gateway:
             raise CapacityError("connection limit reached")
         connection = Connection(session_id, self.limits.queue_size)
         self._connections[connection.id] = connection
+        self._emit("connection.opened")
         return connection
 
     def subscribe(self, connection_id: str, channel: str) -> Subscription:
@@ -142,6 +157,9 @@ class Gateway:
             else:
                 queue.put_nowait(message)
                 delivered.append(connection_id)
+        self._delivered += len(delivered)
+        self._rejected += len(rejected)
+        self._emit("message.delivered")
         return DeliveryReport(tuple(delivered), tuple(rejected))
 
     def disconnect(self, connection_id: str) -> None:
@@ -149,6 +167,7 @@ class Gateway:
         for channel in tuple(self._channels):
             self.unsubscribe(connection_id, channel)
         connection._close()
+        self._emit("connection.closed")
 
     def close_session(self, session_id: str) -> None:
         session = self._sessions[session_id]
@@ -163,3 +182,4 @@ class Gateway:
         for session_id in tuple(self._sessions):
             self.close_session(session_id)
         self._closed = True
+        self._emit("gateway.closed")

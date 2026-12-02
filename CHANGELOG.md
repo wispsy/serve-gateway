@@ -1,5 +1,10 @@
 # Release notes
 
+## Independent operations — unreleased
+
+- Strict optional TOML profiles, immutable redacted aggregate events and separate app liveness/readiness.
+- Explicit adapter failure/reconciliation guidance and installed alternative-server qualification.
+
 ## Sustained messaging qualification — unreleased
 
 - Checked large-channel fan-out with saturated slow consumers, rotating session resumes and bounded replay.

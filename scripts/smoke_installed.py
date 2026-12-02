@@ -40,3 +40,11 @@ import subprocess
 import sys
 result = subprocess.run([sys.executable, "-I", "-m", 'serve_gateway', *['--unknown-option']], capture_output=True)
 assert result.returncode == 2
+
+profile = serve_gateway.load_config(overrides={"gateway": {"queue_size": 2}})
+configured = profile.create_gateway()
+assert configured.limits.queue_size == 2 and configured.status.live
+configured.close()
+assert not configured.status.live
+result = subprocess.run([sys.executable, "-I", "-m", "serve_gateway", "--check-config"], capture_output=True)
+assert result.returncode == 0

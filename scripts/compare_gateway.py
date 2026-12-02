@@ -11,7 +11,7 @@ from websockets.exceptions import InvalidStatus
 from websockets.asyncio.client import connect
 
 from serve_asgi import Config, Server
-from serve_gateway import GatewayApp, PrincipalLimits, QuotaPolicy, SessionGateway
+from serve_gateway import GatewayApp, PrincipalLimits, QuotaPolicy, load_config
 
 
 async def authenticate(scope):
@@ -34,9 +34,13 @@ def unpack(raw):
 
 
 async def exercise(backend, *, resumable=False):
-    app = GatewayApp(gateway=SessionGateway() if resumable else None,
+    profile = load_config(overrides={"gateway": {"queue_size": 16}, **({"sessions": {}} if resumable else {})})
+    events = []
+    app = GatewayApp(gateway=profile.create_gateway(observer=events.append),
                      authenticate=authenticate, authorize=authorize, allowed_origins=("https://client.example",),
-                     principal_policy=QuotaPolicy(PrincipalLimits(command_burst=256, commands_per_second=64)))
+                     principal_policy=QuotaPolicy(PrincipalLimits(command_burst=256, commands_per_second=64)),
+                     limits=profile.network, observer=events.append)
+    assert app.status.live and app.status.ready
     if backend == "serve-asgi":
         server = Server(app, Config(port=0, lifespan="on"))
         task = asyncio.create_task(server.serve())
@@ -135,9 +139,13 @@ async def exercise(backend, *, resumable=False):
             server.should_exit = True
         await asyncio.wait_for(task, 5)
         app.gateway.close()
+        assert not app.status.live and not app.status.ready
+        assert events and all(not hasattr(event, "payload") for event in events)
 
 
 async def main():
+    import serve_gateway
+    assert "site-packages" in serve_gateway.__file__, "qualify the installed package with --no-editable"
     own, reference = await exercise("serve-asgi"), await exercise("uvicorn")
     assert own == reference
     sessions, reference_sessions = await exercise("serve-asgi", resumable=True), await exercise("uvicorn", resumable=True)

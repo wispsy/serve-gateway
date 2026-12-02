@@ -18,3 +18,7 @@ def main() -> None:
     from .cli import main as cli
 
     cli()
+
+from .config import Config, load_config
+from .diagnostics import AppStatus, GatewayEvent, GatewayStatus
+__all__ += ["AppStatus", "Config", "GatewayEvent", "GatewayStatus", "load_config"]
