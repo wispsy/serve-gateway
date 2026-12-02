@@ -18,9 +18,6 @@ import time
 import traceback
 from urllib.request import Request, urlopen
 
-from playwright.async_api import async_playwright, expect
-
-
 def fixture_manifest():
     return {"v": 1, "peers": {name: secrets.token_urlsafe(32) for name in ("alpha", "beta", "outsider")},
             "pairs": [["alpha", "beta"]], "control": secrets.token_urlsafe(32)}
@@ -75,6 +72,7 @@ async def fixture_server(root, manifest, *, negotiation_timeout=5):
 
 
 async def login(page, origin, manifest, identity, *, navigate=True):
+    from playwright.async_api import expect
     if navigate:
         await page.goto(origin)
         await page.wait_for_function("() => Boolean(window.demo)")
@@ -93,13 +91,22 @@ async def discover(page):
 
 
 async def exchange(sender, receiver, message):
+    from playwright.async_api import expect
     await sender.locator("#message").fill(message)
     await sender.locator("#send").click()
     await expect(receiver.locator("#messages li").filter(has_text="Received: " + message)).to_have_count(1)
 
 
+def assert_direct_pair(proofs):
+    """ICE connectivity checks can learn peer-reflexive candidates without a relay."""
+    assert len(proofs) == 2
+    assert all(proof["state"] == "connected" and proof["channel"] == "open" for proof in proofs)
+    assert all(proof.get(key) in ("host", "prflx") for proof in proofs for key in ("local_type", "remote_type"))
+
+
 async def exercise_browsers(origin, manifest, *, report=None, interruption=None):
     """Shared application fixture; an owning runtime may inject a bounded outage exercise."""
+    from playwright.async_api import async_playwright, expect
     report = {} if report is None else report
     report["phase"] = "launch"
     expect.set_options(timeout=15000)
@@ -152,8 +159,7 @@ async def exercise_browsers(origin, manifest, *, report=None, interruption=None)
             assert current_key and current_key != expired_key
             proofs = [await page.evaluate("() => window.demo.proof()") for page in (alpha, beta)]
             report["native"] = proofs
-            assert all(proof["state"] == "connected" and proof["channel"] == "open" for proof in proofs)
-            assert all(proof["local_type"] == proof["remote_type"] == "host" for proof in proofs)
+            assert_direct_pair(proofs)
             report["timeout_retry"] = "fresh native negotiation connected"
 
             if interruption is not None:
