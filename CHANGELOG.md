@@ -1,5 +1,10 @@
 # Release notes
 
+## Principal security policy — unreleased
+
+- Injectable per-principal connection/session/subscription quotas and finite command/payload token buckets that survive reconnects.
+- Redacted provider failures, seeded envelope/abuse qualification and real-client policy checks across independent servers.
+
 ## Application shared-state qualification — unreleased
 
 - Installed Pretty Notebook clients across two workers, with checked-write conflicts, optional IPC cache hints, missed-event reconciliation and broker-outage correctness.

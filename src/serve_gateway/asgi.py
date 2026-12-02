@@ -5,13 +5,17 @@ import base64
 from dataclasses import dataclass, fields
 import json
 import math
+import logging
+import inspect
 import struct
 
 from .gateway import CapacityError, Gateway
 from .models import ConnectionClosed, identifier
 from .sessions import SessionError, SessionGateway, SessionMessage
+from .policy import PrincipalLimits
 
 MAGIC = b"SGW1"
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,11 +131,15 @@ def encode(value, limits, *, payload=None, binary=False):
 
 
 class GatewayApp:
-    def __init__(self, gateway=None, *, authenticate, authorize, allowed_origins=(), allow_missing_origin=False, limits=None, publisher=None):
+    def __init__(self, gateway=None, *, authenticate, authorize, allowed_origins=(), allow_missing_origin=False, limits=None, publisher=None, principal_policy=None):
         if not callable(authenticate) or not callable(authorize):
             raise ValueError("explicit asynchronous authentication and authorization callbacks are required")
         self.gateway = gateway if gateway is not None else Gateway()
         self.publisher = publisher
+        if principal_policy is not None and (not isinstance(getattr(principal_policy, "limits", None), PrincipalLimits) or
+                any(not callable(getattr(principal_policy, method, None)) or inspect.iscoroutinefunction(getattr(principal_policy, method)) for method in ("connect", "allow", "disconnect"))):
+            raise ValueError("principal_policy requires typed limits and synchronous lifecycle/allow hooks")
+        self.principal_policy = principal_policy
         self._owns_gateway = gateway is None
         self.authenticate, self.authorize = authenticate, authorize
         self.allowed_origins = frozenset(allowed_origins)
@@ -149,6 +157,28 @@ class GatewayApp:
                 return await self.authorize(peer, action, channel) is True
         except Exception:
             return False
+
+    def _principal_allow(self, peer, action, channel=None, size=0):
+        if self.principal_policy is not None:
+            try:
+                allowed = self.principal_policy.allow(peer, action, channel, size) is True
+            except Exception:
+                allowed = False
+            if not allowed:
+                raise CapacityError("principal budget rejected")
+
+    def _principal_usage(self, peer, *, opening=False, connection=None, channel=None):
+        if self.principal_policy is None:
+            return
+        if isinstance(self.gateway, SessionGateway):
+            self.gateway.sweep()
+        usage, limits = self.gateway.usage(peer), self.principal_policy.limits
+        if opening and usage.sessions >= limits.max_sessions:
+            raise CapacityError("principal session limit")
+        if connection is None and usage.connections >= limits.max_connections:
+            raise CapacityError("principal connection limit")
+        if channel is not None and not self.gateway.has_subscription(connection, channel) and usage.subscriptions >= limits.max_subscriptions:
+            raise CapacityError("principal subscription limit")
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan":
@@ -185,6 +215,8 @@ class GatewayApp:
         session = connection = None
         children = []
         accepted = False
+        principal_attached = False
+        peer = None
         closing = None
         lock = asyncio.Lock()
         async def output(event):
@@ -210,6 +242,13 @@ class GatewayApp:
             if self._shutdown.is_set():
                 await deny(1013)
                 return
+            if self.principal_policy is not None:
+                try:
+                    principal_attached = self.principal_policy.connect(peer) is True
+                except Exception:
+                    principal_attached = False
+                if not principal_attached:
+                    raise CapacityError("principal admission rejected")
             offered = scope.get("subprotocols", [])
             protocol = next((p for p in ("serve-gateway.v1.binary", "serve-gateway.v1") if p in offered), None)
             if offered and protocol is None:
@@ -248,8 +287,12 @@ class GatewayApp:
                     closing = 1001
                     return
                 if value["op"] == "open":
+                    self._principal_allow(peer, "open")
+                    self._principal_usage(peer, opening=True)
                     lease = self.gateway.create(peer)
                 else:
+                    self._principal_allow(peer, "resume")
+                    self._principal_usage(peer)
                     lease = self.gateway.resume(peer, value["session"], value["token"], value["last_seen"])
                 session, connection = lease.session, lease.connection
                 self._active[connection.id] = overloaded
@@ -260,6 +303,8 @@ class GatewayApp:
                     if not allowed:
                         self.gateway.remove_subscription(session.id, channel)
             else:
+                self._principal_allow(peer, "open")
+                self._principal_usage(peer, opening=True)
                 session = self.gateway.open_session(peer)
                 connection = self.gateway.connect(session.id)
             self._active[connection.id] = overloaded
@@ -274,6 +319,7 @@ class GatewayApp:
                     raise ConnectionClosed()
                 if connection.closed:
                     raise ConnectionClosed()
+                self._principal_allow(peer, "receive", message.channel, len(message.payload))
                 if resumable and message.channel not in self.gateway.subscriptions(session.id):
                     return
                 if not await self._allowed(peer, "receive", message.channel):
@@ -306,6 +352,7 @@ class GatewayApp:
                         raise EnvelopeError()
                     value, payload = decode(event, self.limits)
                     operation, channel = value["op"], value["channel"]
+                    self._principal_allow(peer, operation, channel, len(payload) if payload is not None else 0)
                     reply = {"v": 1, "request_id": value.get("request_id")}
                     allowed = await self._allowed(peer, operation, channel)
                     if connection.closed:
@@ -314,6 +361,7 @@ class GatewayApp:
                         await emit(reply | {"op": "error", "code": "forbidden"})
                         continue
                     if operation == "subscribe":
+                        self._principal_usage(peer, connection=connection.id, channel=channel)
                         self.gateway.subscribe(connection.id, channel)
                         await emit(reply | {"op": "subscribed", "channel": channel})
                     elif operation == "unsubscribe":
@@ -367,8 +415,10 @@ class GatewayApp:
             else:
                 await deny(exc.code)
         except SessionError as exc:
-            await emit({"v": 1, "op": "error", "code": str(exc)})
-            closing = 1008
+            code = str(exc)
+            known = code in ("resume_denied", "invalid_cursor", "replay_gap")
+            await emit({"v": 1, "op": "error", "code": code if known else "session_unavailable"})
+            closing = 1008 if known else 1013
         except ConnectionClosed:
             closing = 1001
         except (OSError, TimeoutError):
@@ -376,6 +426,12 @@ class GatewayApp:
                 closing = 1013
             else:
                 await deny()
+        except Exception:
+            logger.error("Gateway operation failed")
+            if accepted:
+                closing = 1011
+            else:
+                await deny(1013)
         finally:
             for task in children:
                 task.cancel()
@@ -394,3 +450,8 @@ class GatewayApp:
                 except (OSError, TimeoutError):
                     pass
             self._slots -= 1
+            if principal_attached:
+                try:
+                    self.principal_policy.disconnect(peer)
+                except Exception:
+                    logger.error("Principal policy cleanup failed")

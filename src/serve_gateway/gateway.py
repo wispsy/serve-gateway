@@ -3,7 +3,7 @@
 from dataclasses import dataclass, fields
 from types import MappingProxyType
 
-from .models import Channel, Connection, DeliveryReport, Message, Peer, Session, Subscription, identifier
+from .models import Channel, Connection, DeliveryReport, Message, Peer, PrincipalUsage, Session, Subscription, identifier
 
 
 class CapacityError(RuntimeError):
@@ -59,6 +59,16 @@ class Gateway:
 
     def get_peer(self, peer_id: str) -> Peer | None:
         return self._peers.get(peer_id)
+
+    def usage(self, peer_id: str) -> PrincipalUsage:
+        identifier(peer_id)
+        sessions = {session.id for session in self.sessions.values() if session.peer_id == peer_id}
+        connections = {link.id for link in self.connections.values() if link.session_id in sessions}
+        return PrincipalUsage(len(sessions), len(connections), sum(len(members & connections) for members in self._channels.values()))
+
+    def has_subscription(self, connection_id: str, channel: str) -> bool:
+        self._connections[connection_id]
+        return connection_id in self._channels.get(channel, ())
 
     def open_session(self, peer_id: str) -> Session:
         self._check_open()
