@@ -10,7 +10,7 @@ import uvicorn
 from websockets.asyncio.client import connect
 
 from serve_asgi import Config, Server
-from serve_gateway import GatewayApp
+from serve_gateway import GatewayApp, SessionGateway
 
 
 async def authenticate(scope):
@@ -32,8 +32,9 @@ def unpack(raw):
     return json.loads(raw[6:6 + size]), raw[6 + size:]
 
 
-async def exercise(backend):
-    app = GatewayApp(authenticate=authenticate, authorize=authorize, allowed_origins=("https://client.example",))
+async def exercise(backend, *, resumable=False):
+    app = GatewayApp(gateway=SessionGateway() if resumable else None,
+                     authenticate=authenticate, authorize=authorize, allowed_origins=("https://client.example",))
     if backend == "serve-asgi":
         server = Server(app, Config(port=0, lifespan="on"))
         task = asyncio.create_task(server.serve())
@@ -50,6 +51,39 @@ async def exercise(backend):
     def client(peer, mode="serve-gateway.v1"):
         return connect(uri, subprotocols=[mode], origin="https://client.example", additional_headers={"authorization": "Bearer fixture-" + peer}, compression=None)
     try:
+        if resumable:
+            async with client("one") as first:
+                assert json.loads(await first.recv())["op"] == "session_required"
+                await first.send(json.dumps({"v": 1, "op": "open"}))
+                lease = json.loads(await first.recv())
+                await first.send(json.dumps({"v": 1, "op": "subscribe", "channel": "updates"}))
+                assert json.loads(await first.recv())["op"] == "subscribed"
+                app.gateway.publish("updates", b"one")
+                first_message = json.loads(await first.recv())
+                assert first_message["sequence"] == 1
+            async with asyncio.timeout(5):
+                while app.gateway.connections:
+                    await asyncio.sleep(0.01)
+            app.gateway.publish("updates", b"two")
+            async with client("one", "serve-gateway.v1.binary") as resumed:
+                assert unpack(await resumed.recv())[0]["op"] == "session_required"
+                await resumed.send(binary({"v": 1, "op": "resume", "session": lease["session"], "token": lease["token"], "last_seen": 0}))
+                rotated = unpack(await resumed.recv())[0]
+                assert rotated["op"] == "resumed" and rotated["token"] != lease["token"]
+                messages = [unpack(await resumed.recv()), unpack(await resumed.recv())]
+                assert [m[0]["sequence"] for m in messages] == [1, 2]
+                assert messages[0][0]["id"] == first_message["id"]
+                assert [m[1] for m in messages] == [b"one", b"two"]
+                app.gateway.publish("updates", b"three")
+                live, payload = unpack(await resumed.recv())
+                assert live["sequence"] == 3 and payload == b"three"
+            async with client("one") as stale:
+                await stale.recv()
+                await stale.send(json.dumps({"v": 1, "op": "resume", "session": lease["session"], "token": lease["token"], "last_seen": 3}))
+                assert json.loads(await stale.recv())["code"] == "resume_denied"
+                await stale.wait_closed()
+                assert stale.close_code == 1008
+            return {"offline_replay": "pass", "credential_rotation": "pass", "json_to_binary_resume": "pass", "live_order": "pass"}
         async with client("one") as first, client("two") as second:
             assert json.loads(await first.recv())["op"] == "connected"
             assert json.loads(await second.recv())["op"] == "connected"
@@ -80,12 +114,16 @@ async def exercise(backend):
         else:
             server.should_exit = True
         await asyncio.wait_for(task, 5)
+        app.gateway.close()
 
 
 async def main():
     own, reference = await exercise("serve-asgi"), await exercise("uvicorn")
     assert own == reference
-    print(json.dumps({"reference": "uvicorn " + version("uvicorn"), "client": "websockets " + version("websockets"), "matching": own}, indent=2))
+    sessions, reference_sessions = await exercise("serve-asgi", resumable=True), await exercise("uvicorn", resumable=True)
+    assert sessions == reference_sessions
+    print(json.dumps({"reference": "uvicorn " + version("uvicorn"), "client": "websockets " + version("websockets"),
+                      "matching": own, "matching_sessions": sessions}, indent=2))
 
 
 if __name__ == "__main__":
