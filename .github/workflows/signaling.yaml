@@ -7,6 +7,7 @@ on:
       - src/serve_gateway/web/**
       - scripts/qualify_signaling.py
       - tests/test_signaling*.py
+      - tests/test_browser_profile.py
       - pyproject.toml
       - uv.lock
       - .github/workflows/signaling.yaml
@@ -17,6 +18,7 @@ on:
       - src/serve_gateway/web/**
       - scripts/qualify_signaling.py
       - tests/test_signaling*.py
+      - tests/test_browser_profile.py
       - pyproject.toml
       - uv.lock
       - .github/workflows/signaling.yaml
