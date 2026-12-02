@@ -9,6 +9,7 @@ import struct
 
 from .gateway import CapacityError, Gateway
 from .models import ConnectionClosed, identifier
+from .sessions import SessionError, SessionGateway, SessionMessage
 
 MAGIC = b"SGW1"
 
@@ -52,7 +53,7 @@ def _constant(value):
     raise EnvelopeError()
 
 
-def decode(event, limits):
+def decode(event, limits, *, session_handshake=False):
     binary = event.get("bytes")
     text = event.get("text")
     if (binary is None) == (text is None):
@@ -75,6 +76,21 @@ def decode(event, limits):
     if not isinstance(value, dict) or type(value.get("v")) is not int or value["v"] != 1:
         raise EnvelopeError()
     operation = value.get("op")
+    if session_handshake:
+        if payload:
+            raise EnvelopeError()
+        if operation == "open" and set(value) == {"v", "op"}:
+            return value, None
+        if operation == "resume" and set(value) == {"v", "op", "session", "token", "last_seen"}:
+            try:
+                identifier(value["session"])
+                SessionGateway._validate_token(value["token"])
+            except ValueError as exc:
+                raise EnvelopeError() from exc
+            if type(value["last_seen"]) is not int or value["last_seen"] < 0:
+                raise EnvelopeError()
+            return value, None
+        raise EnvelopeError()
     if operation not in ("subscribe", "unsubscribe", "publish"):
         raise EnvelopeError()
     allowed = {"v", "op", "channel", "request_id"} | ({"data"} if operation == "publish" and binary is None else set())
@@ -144,7 +160,7 @@ class GatewayApp:
                     if self._owns_gateway:
                         self.gateway.close()
                     async with asyncio.timeout(self.limits.timeout_send):
-                        while self._active:
+                        while self._slots:
                             await asyncio.sleep(0.01)
                     await send({"type": "lifespan.shutdown.complete"})
                     return
@@ -199,15 +215,86 @@ class GatewayApp:
                 await deny(1002)
                 return
             binary = protocol == "serve-gateway.v1.binary"
-            session = self.gateway.open_session(peer)
-            connection = self.gateway.connect(session.id)
-            overloaded = asyncio.Event()
-            self._active[connection.id] = overloaded
             await output({"type": "websocket.accept", "subprotocol": protocol})
             accepted = True
             async def emit(value, payload=None):
                 await output(encode(value, self.limits, payload=payload, binary=binary))
-            await emit({"v": 1, "op": "connected", "session": session.id})
+            resumable = isinstance(self.gateway, SessionGateway)
+            lease = None
+            overloaded = asyncio.Event()
+            if resumable:
+                await emit({"v": 1, "op": "session_required"})
+                hello, stopped = asyncio.create_task(receive()), asyncio.create_task(self._shutdown.wait())
+                children = [hello, stopped]
+                try:
+                    async with asyncio.timeout(self.limits.timeout_policy):
+                        done, _ = await asyncio.wait(children, return_when=asyncio.FIRST_COMPLETED)
+                    if stopped in done:
+                        closing = 1001
+                        return
+                    event = hello.result()
+                finally:
+                    for child in children:
+                        child.cancel()
+                    await asyncio.gather(*children, return_exceptions=True)
+                    children = []
+                if event["type"] == "websocket.disconnect":
+                    return
+                if event["type"] != "websocket.receive":
+                    raise EnvelopeError()
+                value, _ = decode(event, self.limits, session_handshake=True)
+                if self._shutdown.is_set():
+                    closing = 1001
+                    return
+                if value["op"] == "open":
+                    lease = self.gateway.create(peer)
+                else:
+                    lease = self.gateway.resume(peer, value["session"], value["token"], value["last_seen"])
+                session, connection = lease.session, lease.connection
+                self._active[connection.id] = overloaded
+                for channel in self.gateway.subscriptions(session.id):
+                    allowed = await self._allowed(peer, "subscribe", channel)
+                    if connection.closed:
+                        raise ConnectionClosed()
+                    if not allowed:
+                        self.gateway.remove_subscription(session.id, channel)
+            else:
+                session = self.gateway.open_session(peer)
+                connection = self.gateway.connect(session.id)
+            self._active[connection.id] = overloaded
+            if lease is None:
+                await emit({"v": 1, "op": "connected", "session": session.id})
+            else:
+                await emit({"v": 1, "op": "connected" if value["op"] == "open" else "resumed",
+                            "session": session.id, "token": lease.token, "sequence": lease.sequence})
+
+            async def deliver(message):
+                if self._shutdown.is_set():
+                    raise ConnectionClosed()
+                if connection.closed:
+                    raise ConnectionClosed()
+                if resumable and message.channel not in self.gateway.subscriptions(session.id):
+                    return
+                if not await self._allowed(peer, "receive", message.channel):
+                    if not connection.closed:
+                        self.gateway.unsubscribe(connection.id, message.channel)
+                    await emit({"v": 1, "op": "error", "code": "forbidden"})
+                    return
+                if connection.closed:
+                    raise ConnectionClosed()
+                if resumable and message.channel not in self.gateway.subscriptions(session.id):
+                    return
+                metadata = {"v": 1, "op": "message", "id": message.id, "peer": message.peer_id, "channel": message.channel}
+                if isinstance(message, SessionMessage):
+                    metadata["sequence"] = message.sequence
+                await emit(metadata, message.payload)
+
+            if lease is not None:
+                for message in lease.replay:
+                    await deliver(message)
+            lease = None
+            if resumable:
+                del value
             async def incoming():
                 while True:
                     async with asyncio.timeout(self.limits.timeout_idle):
@@ -219,7 +306,10 @@ class GatewayApp:
                     value, payload = decode(event, self.limits)
                     operation, channel = value["op"], value["channel"]
                     reply = {"v": 1, "request_id": value.get("request_id")}
-                    if not await self._allowed(peer, operation, channel):
+                    allowed = await self._allowed(peer, operation, channel)
+                    if connection.closed:
+                        raise ConnectionClosed()
+                    if not allowed:
                         await emit(reply | {"op": "error", "code": "forbidden"})
                         continue
                     if operation == "subscribe":
@@ -238,12 +328,7 @@ class GatewayApp:
                         await emit(reply | {"op": "published", "overflow": bool(report.rejected)})
             async def outgoing():
                 while True:
-                    message = await connection.receive()
-                    if not await self._allowed(peer, "receive", message.channel):
-                        self.gateway.unsubscribe(connection.id, message.channel)
-                        await emit({"v": 1, "op": "error", "code": "forbidden"})
-                        continue
-                    await emit({"v": 1, "op": "message", "id": message.id, "peer": message.peer_id, "channel": message.channel}, message.payload)
+                    await deliver(await connection.receive())
             inbound, outbound = asyncio.create_task(incoming()), asyncio.create_task(outgoing())
             shutdown, overflow = asyncio.create_task(self._shutdown.wait()), asyncio.create_task(overloaded.wait())
             children = [inbound, outbound, shutdown, overflow]
@@ -276,6 +361,11 @@ class GatewayApp:
                 closing = exc.code
             else:
                 await deny(exc.code)
+        except SessionError as exc:
+            await emit({"v": 1, "op": "error", "code": str(exc)})
+            closing = 1008
+        except ConnectionClosed:
+            closing = 1001
         except (OSError, TimeoutError):
             if accepted:
                 closing = 1013
@@ -288,7 +378,11 @@ class GatewayApp:
             if connection is not None:
                 self._active.pop(connection.id, None)
             if session is not None and session.id in self.gateway.sessions:
-                self.gateway.close_session(session.id)
+                if isinstance(self.gateway, SessionGateway):
+                    if connection is not None and connection.id in self.gateway.connections:
+                        self.gateway.disconnect(connection.id)
+                else:
+                    self.gateway.close_session(session.id)
             if closing is not None and accepted:
                 try:
                     await output({"type": "websocket.close", "code": closing})
