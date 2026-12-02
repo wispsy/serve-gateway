@@ -1,0 +1,154 @@
+{
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "python": "3.14.7",
+  "cpus": 10,
+  "source": "5c9264ca7822b7d5faf438d77dd5a67248b2a6bb",
+  "source_dirty": true,
+  "profile_sha256": "348f47d5b020ac983426f220ef62b2fd39797ad25f6499e764b0a3669ecc8652",
+  "seconds_per_lane": 60.0,
+  "peers": 32,
+  "budgets": {
+    "p99_seconds": 5.0,
+    "recovery_seconds": 10.0,
+    "shutdown_seconds": 5.0,
+    "retained_bytes": 8388608,
+    "bytes_per_joined_peer": 1048576
+  },
+  "passed": true,
+  "mixed": {
+    "baseline": {
+      "seconds": 679293.45957175,
+      "traced_bytes": 1144,
+      "traced_peak_bytes": 1338,
+      "peak_rss_bytes": 34029568,
+      "tasks": 1,
+      "descriptors": 7
+    },
+    "joined": {
+      "seconds": 679293.464932666,
+      "traced_bytes": 203694,
+      "traced_peak_bytes": 205262,
+      "peak_rss_bytes": 34275328,
+      "tasks": 1,
+      "descriptors": 7,
+      "peers": 32,
+      "sessions": 32,
+      "connections": 32,
+      "queue_depth": 0
+    },
+    "queue_slots": 8,
+    "replay_messages": 16,
+    "replay_bytes": 16384,
+    "traced_bytes_per_joined_peer": 6329.6875,
+    "publishes": 26343,
+    "fast_deliveries": 816633,
+    "rejected": 26335,
+    "reconnects": 23044,
+    "peak_queue": 8,
+    "elapsed_seconds": 60.00045012496412,
+    "publishes_per_second": 439.04670623528517,
+    "fanout_latency": {
+      "p50_seconds": 0.002070582937449217,
+      "p95_seconds": 0.0023277089931070805,
+      "p99_seconds": 0.0024580840254202485,
+      "samples": 4096,
+      "max_seconds": 0.00370104203466326
+    },
+    "dispatch_latency": {
+      "p50_seconds": 0.00048979208804667,
+      "p95_seconds": 0.0005491669289767742,
+      "p99_seconds": 0.0005741249769926071,
+      "samples": 4096,
+      "max_seconds": 0.0006365829613059759
+    },
+    "resume_latency": {
+      "p50_seconds": 0.0013065830571576953,
+      "p95_seconds": 0.0014570830389857292,
+      "p99_seconds": 0.001553791924379766,
+      "samples": 3292,
+      "max_seconds": 0.04174858296755701
+    },
+    "shutdown_seconds": 0.0007380839670076966,
+    "stopped": {
+      "seconds": 679353.473957416,
+      "traced_bytes": 499432,
+      "traced_peak_bytes": 886438,
+      "peak_rss_bytes": 34652160,
+      "tasks": 1,
+      "descriptors": 7,
+      "peers": 0,
+      "sessions": 0,
+      "connections": 0,
+      "queue_depth": 0
+    }
+  },
+  "ipc": {
+    "workers": 2,
+    "peers_per_worker": 32,
+    "rejoin_seconds": 0.08743804204277694,
+    "publishes": 7669,
+    "remote_deliveries": 490816,
+    "elapsed_seconds": 60.00420616706833,
+    "fanout_latency": {
+      "p50_seconds": 0.005061375,
+      "p95_seconds": 0.005942083,
+      "p99_seconds": 0.006552583,
+      "samples": 4096,
+      "max_seconds": 0.009988917
+    },
+    "worker_latency": [
+      {
+        "p50_seconds": 0.00226225,
+        "p95_seconds": 0.002588458,
+        "p99_seconds": 0.002682792,
+        "samples": 4096,
+        "max_seconds": 0.002992208
+      },
+      {
+        "p50_seconds": 0.002307125,
+        "p95_seconds": 0.0026355,
+        "p99_seconds": 0.002737916,
+        "samples": 4096,
+        "max_seconds": 0.002964208
+      }
+    ],
+    "stopped": [
+      {
+        "stopped": {
+          "seconds": 679413.673481541,
+          "traced_bytes": 603168,
+          "traced_peak_bytes": 901432,
+          "peak_rss_bytes": 35504128,
+          "tasks": 1,
+          "descriptors": 7,
+          "peers": 0,
+          "sessions": 0,
+          "connections": 0,
+          "queue_depth": 0
+        }
+      },
+      {
+        "stopped": {
+          "seconds": 679413.67361475,
+          "traced_bytes": 590192,
+          "traced_peak_bytes": 888463,
+          "peak_rss_bytes": 35520512,
+          "tasks": 1,
+          "descriptors": 7,
+          "peers": 0,
+          "sessions": 0,
+          "connections": 0,
+          "queue_depth": 0
+        }
+      }
+    ],
+    "worker_shutdown_seconds": 0.01598241599276662
+  },
+  "hardware": {
+    "cpu_model": "Apple M2 Pro",
+    "logical_cpus": 10,
+    "memory_bytes": 17179869184
+  },
+  "hardware_note": "CPU/RAM captured on the same host after the measured run; original profile identity retained."
+}

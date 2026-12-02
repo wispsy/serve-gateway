@@ -6,6 +6,8 @@ Python >=3.14. Linux and macOS are the initial qualification targets. No externa
 
 See [getting started and supported behavior](docs/README.md), the [coordinated implementation plan](IMPLEMENTATION_PLAN.md), and [Project 32](https://github.com/orgs/wispsy/projects/32).
 
+[Sustained messaging qualification](docs/load.md) provides reproducible mixed fan-out, session recovery and cross-worker resource measurements.
+
 ```sh
 uv sync --locked
 uv run serve-gateway --help
