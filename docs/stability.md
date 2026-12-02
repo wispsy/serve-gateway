@@ -6,7 +6,7 @@ This is the v1 core contract selected for release qualification. The source vers
 
 The root `serve_gateway.__all__` exports are the supported Python surface: gateway/model/transport contracts, session policy and credentials, IPC distribution/invalidation, principal policy, configuration and diagnostic values. Public constructors, public methods/properties, dataclass field order/mutability and coroutine boundaries are recorded in `tests/contracts/public-api-v1.json`. The contract test runs from source and both independently installed distributions. Private names and direct mutation of internal queues/registries are outside this surface. Implement the exported protocols through explicit adapters; no optional backend is imported by the base installation.
 
-After the first stable release, compatible additions use minor releases and corrective changes use patch releases. Removal, incompatible signatures, wire/schema changes and changed delivery meanings require a major release. Deprecations identify a replacement and migration path in release notes and remain supported for at least two minor releases and six months, whichever is longer, before removal in a major release. An urgent security restriction may shorten that window with explicit advisory/release notes. Review a contract fixture change against this policy; a regenerated fixture is not by itself proof of compatibility.
+After the first stable release, compatible additions use minor releases and corrective changes use patch releases. Removal, incompatible signatures, incompatible wire/schema changes and changed delivery meanings require a major release. Deprecations identify a replacement and migration path in release notes and remain supported for at least two minor releases and six months, whichever is longer, before removal in a major release. An urgent security restriction may shorten that window with explicit advisory/release notes. Review a contract fixture change against this policy; a regenerated fixture is not by itself proof of compatibility.
 
 Strict TOML and wire parsers reject unknown keys. Adding a field or operation does not make new producers compatible with older consumers: negotiate/deploy matching versions before sending it. Version-one JSON/binary ASGI envelopes and IPC bridge envelopes retain their documented meanings. Package versions and protocol versions are distinct. Runtime methods are owned by one event loop/thread. CPython 3.14 on Linux/macOS is the qualified matrix; later Python minors require their own CI evidence. Windows, alternate interpreters and cross-host IPC are not qualified.
 
@@ -32,9 +32,9 @@ Ordinary Linux/macOS CI compiles/tests, builds wheel/source artifacts, checks me
 
 ```sh
 uv run --locked python -W error -m unittest discover -s tests -p test_public_api.py -v
-gh workflow run security.yaml --ref test/GW-13-stable-guarantees -f cases=1000 -f seed=1729
-gh workflow run load.yaml --ref test/GW-13-stable-guarantees -f seconds=120 -f peers=64
-gh workflow run application.yaml --ref test/GW-13-stable-guarantees
+gh workflow run security.yaml --ref main -f cases=1000 -f seed=1729
+gh workflow run load.yaml --ref main -f seconds=120 -f peers=64
+gh workflow run application.yaml --ref main
 ```
 
 Select the intended branch/ref explicitly and retain its run URL, head SHA, artifact hashes, OS/Python, profile settings and outcome in the qualification issue/PR. Re-run affected evidence after behavior changes; unchanged source profiles can retain their passing receipts. Wheel/source checks verify installation, not registry publication or reproducible byte-for-byte builds. Finite-duration fixture thresholds in [load.md](load.md) are regression budgets, not deployment SLOs or indefinite-uptime guarantees. Installed alternative-server comparison and IPC checks cover explicit pinned development adapters; base runtime dependencies remain empty.
