@@ -37,3 +37,5 @@ qualification = [
     "uvicorn==0.55.0",
     "websockets==17.4",
 ]
+
+browser-qualification = [{ include-group = "qualification" }, "playwright==1.65.3"]
