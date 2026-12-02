@@ -1,5 +1,11 @@
 # Release notes
 
+## Core stable contract — unreleased
+
+- Frozen public API/signature and coroutine contract checks from source and installed artifacts.
+- Compatibility/deprecation policy, explicit ordering/delivery/recovery guarantees and private security reporting guidance.
+- Stable qualification review ties independent installation, backend, IPC, security, load and application evidence to its tested source.
+
 ## Independent operations — unreleased
 
 - Strict optional TOML profiles, immutable redacted aggregate events and separate app liveness/readiness.

@@ -47,3 +47,5 @@ See [development and releases](development.md) and the [implementation plan](../
 [Sustained messaging load](load.md) defines mixed fan-out, slow-consumer, reconnect and cross-worker workloads with finite regression gates.
 
 [Configuration, diagnostics and recovery](operations.md) covers strict typed profiles, aggregate events, liveness/readiness and reconciled adapter replacement.
+
+[Core compatibility and guarantees](stability.md) records the v1 API, delivery/recovery contract and qualification evidence requirements.

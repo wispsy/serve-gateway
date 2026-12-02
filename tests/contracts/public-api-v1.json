@@ -1,0 +1,813 @@
+{
+  "AppStatus": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "live",
+      "ready",
+      "connections",
+      "accepted",
+      "rejected",
+      "failures",
+      "gateway"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(live: bool, ready: bool, connections: int, accepted: int, rejected: int, failures: int, gateway: serve_gateway.diagnostics.GatewayStatus) -> None"
+  },
+  "CapacityError": {
+    "async": false,
+    "bases": [
+      "builtins.RuntimeError"
+    ],
+    "members": {},
+    "signature": null
+  },
+  "Channel": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "name"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(name: str) -> None"
+  },
+  "Config": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "gateway",
+      "network",
+      "sessions",
+      "principal",
+      "distribution"
+    ],
+    "frozen": true,
+    "members": {
+      "create_gateway": {
+        "async": false,
+        "signature": "(self, *, observer=None)"
+      }
+    },
+    "signature": "(gateway: serve_gateway.gateway.Limits = <factory>, network: serve_gateway.asgi.NetworkLimits = <factory>, sessions: serve_gateway.sessions.SessionPolicy | None = None, principal: serve_gateway.policy.PrincipalLimits | None = None, distribution: serve_gateway.distribution.DistributionLimits | None = None) -> None"
+  },
+  "Connection": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "members": {
+      "closed": {
+        "property": "(self) -> bool",
+        "writable": false
+      },
+      "receive": {
+        "async": true,
+        "signature": "(self) -> serve_gateway.models.Message"
+      }
+    },
+    "signature": "(session_id: str, queue_size: int) -> None"
+  },
+  "ConnectionClosed": {
+    "async": false,
+    "bases": [
+      "builtins.OSError"
+    ],
+    "members": {},
+    "signature": null
+  },
+  "CredentialPolicy": {
+    "async": false,
+    "bases": [
+      "typing.Protocol"
+    ],
+    "members": {
+      "digest": {
+        "async": false,
+        "signature": "(self, token: str) -> bytes"
+      },
+      "issue": {
+        "async": false,
+        "signature": "(self) -> str"
+      }
+    },
+    "signature": "(*args, **kwargs)"
+  },
+  "DeliveryReport": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "delivered",
+      "rejected"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(delivered: tuple[str, ...], rejected: tuple[str, ...]) -> None"
+  },
+  "DistributionError": {
+    "async": false,
+    "bases": [
+      "builtins.OSError"
+    ],
+    "members": {},
+    "signature": null
+  },
+  "DistributionLimits": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "max_envelope_bytes",
+      "max_metadata_bytes",
+      "max_channels",
+      "max_pending",
+      "max_seen",
+      "max_streams",
+      "timeout_io",
+      "timeout_seen"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(max_envelope_bytes: int = 65536, max_metadata_bytes: int = 2048, max_channels: int = 128, max_pending: int = 16, max_seen: int = 4096, max_streams: int = 1024, timeout_io: float = 5.0, timeout_seen: float = 300.0) -> None"
+  },
+  "DistributionReport": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "message_id",
+      "accepted",
+      "rejected"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(message_id: str, accepted: int, rejected: int) -> None"
+  },
+  "Gateway": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "members": {
+      "channels": {
+        "property": "(self) -> tuple[serve_gateway.models.Channel, ...]",
+        "writable": false
+      },
+      "close": {
+        "async": false,
+        "signature": "(self) -> None"
+      },
+      "close_session": {
+        "async": false,
+        "signature": "(self, session_id: str) -> None"
+      },
+      "connect": {
+        "async": false,
+        "signature": "(self, session_id: str) -> serve_gateway.models.Connection"
+      },
+      "connections": {
+        "property": "(self)",
+        "writable": false
+      },
+      "deliver": {
+        "async": false,
+        "signature": "(self, message: serve_gateway.models.Message) -> serve_gateway.models.DeliveryReport"
+      },
+      "disconnect": {
+        "async": false,
+        "signature": "(self, connection_id: str) -> None"
+      },
+      "get_peer": {
+        "async": false,
+        "signature": "(self, peer_id: str) -> serve_gateway.models.Peer | None"
+      },
+      "has_subscription": {
+        "async": false,
+        "signature": "(self, connection_id: str, channel: str) -> bool"
+      },
+      "open_session": {
+        "async": false,
+        "signature": "(self, peer_id: str) -> serve_gateway.models.Session"
+      },
+      "peers": {
+        "property": "(self)",
+        "writable": false
+      },
+      "publish": {
+        "async": false,
+        "signature": "(self, channel: str, payload: bytes, *, sender: str | None = None) -> serve_gateway.models.DeliveryReport"
+      },
+      "sessions": {
+        "property": "(self)",
+        "writable": false
+      },
+      "status": {
+        "property": "(self)",
+        "writable": false
+      },
+      "subscribe": {
+        "async": false,
+        "signature": "(self, connection_id: str, channel: str) -> serve_gateway.models.Subscription"
+      },
+      "unsubscribe": {
+        "async": false,
+        "signature": "(self, connection_id: str, channel: str) -> None"
+      },
+      "usage": {
+        "async": false,
+        "signature": "(self, peer_id: str) -> serve_gateway.models.PrincipalUsage"
+      }
+    },
+    "signature": "(limits: serve_gateway.gateway.Limits | None = None, *, observer=None) -> None"
+  },
+  "GatewayApp": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "members": {
+      "__call__": {
+        "async": true,
+        "signature": "(self, scope, receive, send)"
+      },
+      "status": {
+        "property": "(self)",
+        "writable": false
+      }
+    },
+    "signature": "(gateway=None, *, authenticate, authorize, allowed_origins=(), allow_missing_origin=False, limits=None, publisher=None, principal_policy=None, observer=None, readiness=None)"
+  },
+  "GatewayEvent": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "name",
+      "status",
+      "connection_id"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(name: str, status: serve_gateway.diagnostics.GatewayStatus | serve_gateway.diagnostics.AppStatus, connection_id: str | None = None) -> None"
+  },
+  "GatewayStatus": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "live",
+      "peers",
+      "sessions",
+      "connections",
+      "channels",
+      "subscriptions",
+      "queued",
+      "delivered",
+      "rejected",
+      "replay_messages",
+      "replay_bytes"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(live: bool, peers: int, sessions: int, connections: int, channels: int, subscriptions: int, queued: int, delivered: int, rejected: int, replay_messages: int = 0, replay_bytes: int = 0) -> None"
+  },
+  "IPCBridge": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "members": {
+      "__aenter__": {
+        "async": true,
+        "signature": "(self)"
+      },
+      "__aexit__": {
+        "async": true,
+        "signature": "(self, *exc)"
+      },
+      "close": {
+        "async": true,
+        "signature": "(self)"
+      },
+      "mark_reconciled": {
+        "async": false,
+        "signature": "(self)"
+      },
+      "publish": {
+        "async": true,
+        "signature": "(self, channel, payload, *, sender=None)"
+      },
+      "ready": {
+        "property": "(self)",
+        "writable": false
+      },
+      "start": {
+        "async": true,
+        "signature": "(self)"
+      }
+    },
+    "signature": "(gateway, bus: serve_gateway.distribution.IPCBus, channels, *, authorize, on_message=None, limits=None, clock=<built-in function monotonic>)"
+  },
+  "IPCBus": {
+    "async": false,
+    "bases": [
+      "typing.Protocol"
+    ],
+    "members": {
+      "publish": {
+        "async": true,
+        "signature": "(self, channel: str, payload: bytes)"
+      },
+      "receive": {
+        "async": true,
+        "signature": "(self)"
+      },
+      "subscribe": {
+        "async": true,
+        "signature": "(self, channel: str) -> None"
+      },
+      "unsubscribe": {
+        "async": true,
+        "signature": "(self, channel: str) -> None"
+      }
+    },
+    "signature": "(*args, **kwargs)"
+  },
+  "Invalidation": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "key",
+      "version"
+    ],
+    "frozen": true,
+    "members": {
+      "decode": {
+        "async": false,
+        "signature": "(payload)"
+      },
+      "encode": {
+        "async": false,
+        "signature": "(self)"
+      }
+    },
+    "signature": "(key: str, version: int) -> None"
+  },
+  "Limits": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "max_peers",
+      "max_sessions",
+      "max_connections",
+      "max_channels",
+      "max_subscriptions",
+      "queue_size",
+      "max_message_bytes"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(max_peers: int = 128, max_sessions: int = 128, max_connections: int = 256, max_channels: int = 128, max_subscriptions: int = 1024, queue_size: int = 16, max_message_bytes: int = 65536) -> None"
+  },
+  "Message": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "channel",
+      "payload",
+      "peer_id",
+      "id"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(channel: str, payload: bytes, peer_id: str | None = None, id: str = <factory>) -> None"
+  },
+  "NetworkLimits": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "max_connections",
+      "max_packet_bytes",
+      "max_metadata_bytes",
+      "timeout_policy",
+      "timeout_send",
+      "timeout_idle"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(max_connections: int = 128, max_packet_bytes: int = 131072, max_metadata_bytes: int = 4096, timeout_policy: float = 2.0, timeout_send: float = 5.0, timeout_idle: float = 300.0) -> None"
+  },
+  "Peer": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "id"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(id: str) -> None"
+  },
+  "Presence": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "peer_id",
+      "session_id",
+      "connections",
+      "expires_at"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(peer_id: str, session_id: str, connections: int, expires_at: float | None) -> None"
+  },
+  "PrincipalLimits": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "max_principals",
+      "max_connections",
+      "max_sessions",
+      "max_subscriptions",
+      "command_burst",
+      "byte_burst",
+      "commands_per_second",
+      "bytes_per_second",
+      "timeout_inactive"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(max_principals: int = 128, max_connections: int = 4, max_sessions: int = 4, max_subscriptions: int = 32, command_burst: int = 64, byte_burst: int = 1048576, commands_per_second: float = 32.0, bytes_per_second: float = 262144.0, timeout_inactive: float = 300.0) -> None"
+  },
+  "PrincipalPolicy": {
+    "async": false,
+    "bases": [
+      "typing.Protocol"
+    ],
+    "members": {
+      "allow": {
+        "async": false,
+        "signature": "(self, principal: str, operation: str, channel: str | None = None, size: int = 0) -> bool"
+      },
+      "connect": {
+        "async": false,
+        "signature": "(self, principal: str) -> bool"
+      },
+      "disconnect": {
+        "async": false,
+        "signature": "(self, principal: str) -> None"
+      }
+    },
+    "signature": "(*args, **kwargs)"
+  },
+  "PrincipalStatus": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "principals",
+      "connections",
+      "accepted",
+      "rejected"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(principals: int, connections: int, accepted: int, rejected: int) -> None"
+  },
+  "PrincipalUsage": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "sessions",
+      "connections",
+      "subscriptions"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(sessions: int, connections: int, subscriptions: int) -> None"
+  },
+  "QuotaPolicy": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "members": {
+      "allow": {
+        "async": false,
+        "signature": "(self, principal, operation, channel=None, size=0)"
+      },
+      "connect": {
+        "async": false,
+        "signature": "(self, principal)"
+      },
+      "disconnect": {
+        "async": false,
+        "signature": "(self, principal)"
+      },
+      "status": {
+        "property": "(self)",
+        "writable": false
+      },
+      "sweep": {
+        "async": false,
+        "signature": "(self)"
+      }
+    },
+    "signature": "(limits=None, *, clock=<built-in function monotonic>)"
+  },
+  "Registry": {
+    "async": false,
+    "bases": [
+      "typing.Protocol"
+    ],
+    "members": {
+      "get_peer": {
+        "async": false,
+        "signature": "(self, peer_id: str) -> serve_gateway.models.Peer | None"
+      }
+    },
+    "signature": "(*args, **kwargs)"
+  },
+  "Relay": {
+    "async": false,
+    "bases": [
+      "typing.Protocol"
+    ],
+    "members": {
+      "publish": {
+        "async": false,
+        "signature": "(self, channel: str, payload: bytes, *, sender: str | None = None) -> serve_gateway.models.DeliveryReport"
+      }
+    },
+    "signature": "(*args, **kwargs)"
+  },
+  "Session": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "peer_id",
+      "id"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(peer_id: str, id: str = <factory>) -> None"
+  },
+  "SessionError": {
+    "async": false,
+    "bases": [
+      "builtins.ValueError"
+    ],
+    "members": {},
+    "signature": null
+  },
+  "SessionGateway": {
+    "async": false,
+    "bases": [
+      "serve_gateway.gateway.Gateway"
+    ],
+    "members": {
+      "channels": {
+        "property": "(self) -> tuple[serve_gateway.models.Channel, ...]",
+        "writable": false
+      },
+      "close": {
+        "async": false,
+        "signature": "(self) -> None"
+      },
+      "close_session": {
+        "async": false,
+        "signature": "(self, session_id: str) -> None"
+      },
+      "connect": {
+        "async": false,
+        "signature": "(self, session_id: str) -> serve_gateway.models.Connection"
+      },
+      "connections": {
+        "property": "(self)",
+        "writable": false
+      },
+      "create": {
+        "async": false,
+        "signature": "(self, peer_id: str) -> serve_gateway.sessions.SessionLease"
+      },
+      "deliver": {
+        "async": false,
+        "signature": "(self, envelope: serve_gateway.models.Message) -> serve_gateway.models.DeliveryReport"
+      },
+      "disconnect": {
+        "async": false,
+        "signature": "(self, connection_id: str) -> None"
+      },
+      "get_peer": {
+        "async": false,
+        "signature": "(self, peer_id: str) -> serve_gateway.models.Peer | None"
+      },
+      "has_subscription": {
+        "async": false,
+        "signature": "(self, connection_id: str, channel: str) -> bool"
+      },
+      "open_session": {
+        "async": false,
+        "signature": "(self, peer_id: str) -> serve_gateway.models.Session"
+      },
+      "peers": {
+        "property": "(self)",
+        "writable": false
+      },
+      "presence": {
+        "property": "(self) -> tuple[serve_gateway.sessions.Presence, ...]",
+        "writable": false
+      },
+      "publish": {
+        "async": false,
+        "signature": "(self, channel: str, payload: bytes, *, sender: str | None = None) -> serve_gateway.models.DeliveryReport"
+      },
+      "remove_subscription": {
+        "async": false,
+        "signature": "(self, session_id: str, channel: str) -> None"
+      },
+      "resume": {
+        "async": false,
+        "signature": "(self, peer_id: str, session_id: str, token: str, last_seen: int) -> serve_gateway.sessions.SessionLease"
+      },
+      "revoke": {
+        "async": false,
+        "signature": "(self, session_id: str) -> None"
+      },
+      "sessions": {
+        "property": "(self)",
+        "writable": false
+      },
+      "status": {
+        "property": "(self)",
+        "writable": false
+      },
+      "subscribe": {
+        "async": false,
+        "signature": "(self, connection_id: str, channel: str) -> serve_gateway.models.Subscription"
+      },
+      "subscriptions": {
+        "async": false,
+        "signature": "(self, session_id: str) -> tuple[str, ...]"
+      },
+      "sweep": {
+        "async": false,
+        "signature": "(self) -> tuple[str, ...]"
+      },
+      "unsubscribe": {
+        "async": false,
+        "signature": "(self, connection_id: str, channel: str) -> None"
+      },
+      "usage": {
+        "async": false,
+        "signature": "(self, peer_id: str) -> serve_gateway.models.PrincipalUsage"
+      }
+    },
+    "signature": "(limits=None, *, policy=None, credentials=None, clock=<built-in function monotonic>, observer=None)"
+  },
+  "SessionLease": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "session",
+      "connection",
+      "token",
+      "sequence",
+      "replay"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(session: serve_gateway.models.Session, connection: serve_gateway.models.Connection, token: str, sequence: int = 0, replay: tuple[serve_gateway.sessions.SessionMessage, ...] = ()) -> None"
+  },
+  "SessionMessage": {
+    "async": false,
+    "bases": [
+      "serve_gateway.models.Message"
+    ],
+    "fields": [
+      "channel",
+      "payload",
+      "peer_id",
+      "id",
+      "sequence"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(channel: str, payload: bytes, peer_id: str | None = None, id: str = <factory>, sequence: int = 1) -> None"
+  },
+  "SessionPolicy": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "timeout_offline",
+      "timeout_credential",
+      "max_connections_per_session",
+      "max_subscriptions_per_session",
+      "max_replay_messages",
+      "max_replay_bytes",
+      "evict_offline"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(timeout_offline: float = 300.0, timeout_credential: float = 3600.0, max_connections_per_session: int = 4, max_subscriptions_per_session: int = 32, max_replay_messages: int = 64, max_replay_bytes: int = 262144, evict_offline: bool = True) -> None"
+  },
+  "Subscription": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      "connection_id",
+      "channel"
+    ],
+    "frozen": true,
+    "members": {},
+    "signature": "(connection_id: str, channel: str) -> None"
+  },
+  "TokenCredentials": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "members": {
+      "digest": {
+        "async": false,
+        "signature": "(self, token: str) -> bytes"
+      },
+      "issue": {
+        "async": false,
+        "signature": "(self) -> str"
+      }
+    },
+    "signature": "()"
+  },
+  "Transport": {
+    "async": false,
+    "bases": [
+      "typing.Protocol"
+    ],
+    "members": {
+      "close": {
+        "async": true,
+        "signature": "(self) -> None"
+      },
+      "send": {
+        "async": true,
+        "signature": "(self, message: serve_gateway.models.Message) -> None"
+      }
+    },
+    "signature": "(*args, **kwargs)"
+  },
+  "VersionedInvalidator": {
+    "async": false,
+    "bases": [
+      "builtins.object"
+    ],
+    "members": {
+      "__call__": {
+        "async": true,
+        "signature": "(self, message)"
+      }
+    },
+    "signature": "(channel, *, get_version, invalidate)"
+  },
+  "load_config": {
+    "async": false,
+    "signature": "(path: str | pathlib.Path | None = None, *, overrides: dict | None = None) -> serve_gateway.config.Config"
+  }
+}
