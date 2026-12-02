@@ -16,13 +16,13 @@ class LoadGateTests(unittest.TestCase):
             profile.latency([])
 
     def test_each_resource_budget_rejects_regression(self):
-        base = {"tasks": 1, "descriptors": 10, "traced_bytes": 1}
+        base = {"tasks": 1, "descriptors": 10, "traced_bytes": 1, "peak_rss_bytes": 1}
         profile.check_resources(base, base, 4)
         for field, value, label in (("tasks", 100, "task"), ("descriptors", 30, "descriptor"),
-                                    ("traced_bytes", 40 * 1024**2, "memory")):
+                                    ("traced_bytes", 40 * 1024**2, "memory"), ("peak_rss_bytes", 150 * 1024**2, "RSS")):
             with self.subTest(field=field), self.assertRaisesRegex(AssertionError, label):
                 profile.check_resources(base, base | {field: value}, 4)
 
     def test_absent_descriptor_measurement_is_explicit(self):
-        base = {"tasks": 1, "descriptors": None, "traced_bytes": 1}
+        base = {"tasks": 1, "descriptors": None, "traced_bytes": 1, "peak_rss_bytes": 1}
         profile.check_resources(base, base, 4)

@@ -5,9 +5,9 @@ uv sync --locked --group qualification
 uv run --locked --group qualification python -W error scripts/load_profile.py --seconds 60 --peers 32 --output reports/load.json
 ```
 
-The receipt identifies source revision/dirty status, profile hash, Python, OS, architecture, logical CPU count, capacities and actual duration. Both sequential lanes run for `--seconds` (0.5–600); each gateway has `--peers` (4–256) joined peers. A joined peer here has one session, connection and subscription. This is a loopback/core messaging workload without browser/HTTP, TLS or application-storage costs. Network adapters and real application composition retain their independent interoperability profiles.
+The receipt identifies source revision/dirty status, profile hash, Python, OS, architecture, CPU model/count, physical memory (or explicit missing metadata), capacities, computed resource ceilings and actual duration. Both sequential lanes run for `--seconds` (0.5–600); each gateway has `--peers` (4–256) joined peers. A joined peer here has one session, connection and subscription. This is a loopback/core messaging workload without browser/HTTP, TLS or application-storage costs. Network adapters and real application composition retain their independent interoperability profiles.
 
-The [initial macOS baseline](baselines/load-macos.json) records an actual 60-second run per lane with 32 peers per gateway. Its dirty flag identifies the pre-commit qualification run and its profile hash identifies the code. Committed Linux/macOS CI receipts provide subsequent comparison points. Reproduce the same workload before comparing measurements.
+The [initial macOS baseline](baselines/load-macos.json) records an actual 60-second run per lane with 32 peers per gateway. Its dirty flag identifies the pre-commit qualification run and its profile hash identifies the code. CPU/RAM metadata was added on the same host after that run. Committed Linux/macOS CI receipts provide subsequent comparison points. Reproduce the same workload before comparing measurements.
 
 The mixed lane publishes checked, sequential 1 KiB messages to one large channel. Every peer except one slow consumer drains through the actual asynchronous connection API. The slow queue fills to eight slots and explicitly rejects further deliveries; every fast recipient continues to receive the current payload in order. Retained session replay is capped at 16 messages/16 KiB. A disconnected session first recovers a missed message, then bursts of a quarter of fast peers repeatedly reconnect with rotated tokens and current cursors. No duplicate replay is accepted. One over-capacity admission must fail before load begins.
 
@@ -25,6 +25,7 @@ Latency uses nearest-rank p50/p95/p99 over the final 4,096 samples. Mixed fan-ou
 | Gateway / worker shutdown | ≤5 seconds and empty registries |
 | Traced bytes per joined peer/session/connection | ≤1 MiB incremental |
 | Live allocations | Baseline +32 MiB +256 KiB/peer |
+| OS peak RSS | Baseline +128 MiB +1 MiB/peer |
 | Post-close retained allocations | Initial mixed baseline +8 MiB |
 | Tasks | Baseline +4/peer +32 |
 | Descriptors | Baseline +16 when measurable |

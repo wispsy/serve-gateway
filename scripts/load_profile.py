@@ -25,6 +25,26 @@ BUDGETS = {"p99_seconds": 5.0, "recovery_seconds": 10.0, "shutdown_seconds": 5.0
            "retained_bytes": 8 * 1024**2, "bytes_per_joined_peer": 1024**2}
 
 
+def hardware():
+    cpu, memory = None, None
+    if sys.platform == "darwin":
+        try:
+            cpu = subprocess.check_output(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"], text=True, timeout=2, stderr=subprocess.DEVNULL).strip()
+            memory = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], text=True, timeout=2, stderr=subprocess.DEVNULL))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+    elif sys.platform.startswith("linux"):
+        try:
+            for line in Path("/proc/cpuinfo").read_text().splitlines():
+                if line.split(":", 1)[0].strip() in ("model name", "Hardware"):
+                    cpu = line.split(":", 1)[1].strip()
+                    break
+            memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        except (OSError, ValueError):
+            pass
+    return {"cpu_model": cpu, "logical_cpus": os.cpu_count(), "memory_bytes": memory}
+
+
 def require(value, label):
     if not value:
         raise AssertionError(label)
@@ -56,11 +76,19 @@ def snapshot(gateway=None):
     return result
 
 
+def resource_budgets(peers):
+    return {"extra_tasks": peers * 4 + 32, "extra_descriptors": 16,
+            "extra_traced_bytes": 32 * 1024**2 + peers * 256 * 1024,
+            "extra_peak_rss_bytes": 128 * 1024**2 + peers * 1024**2}
+
+
 def check_resources(base, sample, peers):
-    require(sample["tasks"] <= base["tasks"] + peers * 4 + 32, "task budget")
+    budgets = resource_budgets(peers)
+    require(sample["peak_rss_bytes"] <= base["peak_rss_bytes"] + budgets["extra_peak_rss_bytes"], "RSS growth budget")
+    require(sample["tasks"] <= base["tasks"] + budgets["extra_tasks"], "task budget")
     if base["descriptors"] is not None and sample["descriptors"] is not None:
-        require(sample["descriptors"] <= base["descriptors"] + 16, "descriptor budget")
-    require(sample["traced_bytes"] <= base["traced_bytes"] + 32 * 1024**2 + peers * 256 * 1024, "live memory budget")
+        require(sample["descriptors"] <= base["descriptors"] + budgets["extra_descriptors"], "descriptor budget")
+    require(sample["traced_bytes"] <= base["traced_bytes"] + budgets["extra_traced_bytes"], "live memory budget")
 
 
 async def mixed(args, report):
@@ -310,6 +338,8 @@ def main():
         asyncio.run(worker(args))
         return
     report = {"schema": 1, "passed": False, "platform": platform.platform(), "machine": platform.machine(),
+              "hardware": hardware(),
+              "resource_budgets": resource_budgets(args.peers),
               "cpus": os.cpu_count(), "python": platform.python_version(), "seconds_per_lane": args.seconds,
               "peers": args.peers, "budgets": BUDGETS,
               "source": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
