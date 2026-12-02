@@ -251,6 +251,17 @@ class SessionGateway(Gateway):
         peer = None if sender is None else self.sessions[self.connections[sender].session_id].peer_id
         self.sweep()
         envelope = Message(channel, payload, peer)
+        return self.deliver(envelope)
+
+    def deliver(self, envelope: Message) -> DeliveryReport:
+        """Retain remote identity while assigning local recipient sequences."""
+        self._check_open()
+        if not isinstance(envelope, Message):
+            raise ValueError("message must be a Message")
+        if len(envelope.payload) > self.limits.max_message_bytes:
+            raise CapacityError("message byte limit reached")
+        self.sweep()
+        channel, payload, peer = envelope.channel, envelope.payload, envelope.peer_id
         delivered, rejected = [], []
         for sid in sorted(self._channels.get(channel, ())):
             state = self._states[sid]

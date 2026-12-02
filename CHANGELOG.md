@@ -1,5 +1,11 @@
 # Release notes
 
+## Worker distribution — unreleased
+
+- Optional authenticated IPC bridge with preserved IDs, bounded deduplication, worker provenance and explicit gap/overflow reconciliation.
+- Injected asynchronous network publication and application-owned version-aware invalidation.
+- Real multi-process runner qualification including worker death/rejoin, authorization and saturation; base runtime dependencies remain empty.
+
 ## Network messaging — unreleased
 
 - Standalone ASGI WebSocket application with explicit authentication/origin/authorization policy and serialized JSON/binary sends.
