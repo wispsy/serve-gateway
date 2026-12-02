@@ -43,3 +43,5 @@ See [development and releases](development.md) and the [implementation plan](../
 [Pretty Notebook shared-state qualification](prettynb.md) records actual application clients, optional cache invalidation, worker rejoin and messaging rollback.
 
 [Gateway security and abuse policy](security.md) covers principal quotas, identity/replay threats, redacted failures and seeded regression gates.
+
+[Sustained messaging load](load.md) defines mixed fan-out, slow-consumer, reconnect and cross-worker workloads with finite regression gates.

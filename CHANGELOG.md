@@ -1,5 +1,10 @@
 # Release notes
 
+## Sustained messaging qualification — unreleased
+
+- Checked large-channel fan-out with saturated slow consumers, rotating session resumes and bounded replay.
+- Two-process IPC load/rejoin, peer/session allocation and task/descriptor trends with retained Linux/macOS soak evidence.
+
 ## Principal security policy — unreleased
 
 - Injectable per-principal connection/session/subscription quotas and finite command/payload token buckets that survive reconnects.
@@ -28,4 +33,4 @@
 - Documented process-local fan-out, finite registries/queues, explicit overflow, cancellation and peer/session/connection isolation.
 - Locked build, Linux/macOS checks, isolated wheel/source execution and OIDC publishing workflow.
 
-This source label does not indicate a PyPI release. Production conformance, sustained-load guarantees and application deployment remain later qualification gates. See the coordinated implementation plan and the v0.1 qualification guide.
+This source label does not indicate a PyPI release. Qualification receipts cover their declared workloads and durations; stable operational support and application deployment have separate gates. See the coordinated implementation plan and the qualification guides.

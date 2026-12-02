@@ -1,0 +1,58 @@
+name: Sustained messaging qualification
+
+on:
+  pull_request:
+    paths: [src/**, scripts/load_profile.py, tests/test_load_profile.py, .github/workflows/load.yaml]
+  push:
+    branches: [main]
+    paths: [src/**, scripts/load_profile.py, tests/test_load_profile.py, .github/workflows/load.yaml]
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Duration per mixed/IPC lane (0.5-600)
+        default: "120"
+      peers:
+        description: Joined peers per gateway (4-256)
+        default: "64"
+  schedule:
+    - cron: "29 8 * * 2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load:
+    name: Load (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      PROFILE_SECONDS: ${{ github.event_name == 'pull_request' && '2' || inputs.seconds || (github.event_name == 'push' && '60') || '300' }}
+      PROFILE_PEERS: ${{ github.event_name == 'pull_request' && '16' || inputs.peers || '64' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - name: Install locked profile dependencies
+        run: |
+          python -m pip install uv==0.13.9
+          uv sync --locked --group qualification
+      - name: Measure fan-out, reconnects and cross-worker resource bounds
+        run: uv run --locked --group qualification python -W error scripts/load_profile.py --seconds "$PROFILE_SECONDS" --peers "$PROFILE_PEERS" --output reports/load.json
+      - name: Retain success or failure evidence
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: messaging-load-${{ matrix.os }}
+          path: reports/load.json
+          if-no-files-found: error
