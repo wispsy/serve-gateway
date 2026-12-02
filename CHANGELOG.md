@@ -1,5 +1,10 @@
 # Release notes
 
+## Application shared-state qualification — unreleased
+
+- Installed Pretty Notebook clients across two workers, with checked-write conflicts, optional IPC cache hints, missed-event reconciliation and broker-outage correctness.
+- Private fixture credentials, explicit worker rejoin and retained server/messaging rollback on Linux/macOS.
+
 ## Worker distribution — unreleased
 
 - Optional authenticated IPC bridge with preserved IDs, bounded deduplication, worker provenance and explicit gap/overflow reconciliation.
