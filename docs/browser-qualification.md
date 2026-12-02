@@ -10,7 +10,7 @@ uv run --locked --group browser-qualification --no-editable python -m playwright
 uv run --locked --group browser-qualification --no-editable python -I scripts/qualify_signaling.py --require-installed --output /tmp/signaling.json
 ```
 
-The development group pins Playwright 1.65.3 and reuses the existing qualification adapters. Base wheel runtime dependencies remain empty. Playwright installs its matched browsers and platform development prerequisites; the script itself provisions only owned temporary loopback processes/directories. Ordinary source/installed tests do not require Playwright or browser executables.
+The development group pins Playwright 1.65.3 and the qualified ASGI source `85d0fba`, whose public inherited-listener and status APIs are required by this fixture. Other existing development pins are retained. Base wheel runtime dependencies remain empty. Playwright installs its matched browsers and platform development prerequisites; the script itself provisions only owned temporary loopback processes/directories. Ordinary source/installed tests do not require Playwright or browser executables.
 
 The focused `signaling.yaml` workflow runs on changed signaling/client/profile paths, manual dispatch and reusable calls. For a branch where the new workflow is not yet registered on main, `gh workflow run ci.yaml --ref BRANCH -f browser_qualification=true` starts ordinary checks plus the same reusable browser job. Receipts are retained as `browser-signaling`; no raw browser/network traces, credentials, SDP or ICE values are uploaded.
 

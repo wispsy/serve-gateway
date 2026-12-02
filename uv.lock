@@ -89,7 +89,7 @@ wheels = [
 [[package]]
 name = "serve-asgi"
 version = "0.1.0"
-source = { git = "https://github.com/wispsy/serve-asgi?rev=2aff3edd2c933115bd536b1c7bfa141ae81b0213#2aff3edd2c933115bd536b1c7bfa141ae81b0213" }
+source = { git = "https://github.com/wispsy/serve-asgi?rev=85d0fba8a039ca8c7f0eae0244e1dd7b023e5ed2#85d0fba8a039ca8c7f0eae0244e1dd7b023e5ed2" }
 
 [[package]]
 name = "serve-gateway"
@@ -116,13 +116,13 @@ qualification = [
 [package.metadata.requires-dev]
 browser-qualification = [
     { name = "playwright", specifier = "==1.65.3" },
-    { name = "serve-asgi", git = "https://github.com/wispsy/serve-asgi?rev=2aff3edd2c933115bd536b1c7bfa141ae81b0213" },
+    { name = "serve-asgi", git = "https://github.com/wispsy/serve-asgi?rev=85d0fba8a039ca8c7f0eae0244e1dd7b023e5ed2" },
     { name = "serve-runner", git = "https://github.com/wispsy/serve-runner?rev=820380be33b66212d7ec0b1e48fe7c1dc3e4f53c" },
     { name = "uvicorn", specifier = "==0.55.0" },
     { name = "websockets", specifier = "==17.4" },
 ]
 qualification = [
-    { name = "serve-asgi", git = "https://github.com/wispsy/serve-asgi?rev=2aff3edd2c933115bd536b1c7bfa141ae81b0213" },
+    { name = "serve-asgi", git = "https://github.com/wispsy/serve-asgi?rev=85d0fba8a039ca8c7f0eae0244e1dd7b023e5ed2" },
     { name = "serve-runner", git = "https://github.com/wispsy/serve-runner?rev=820380be33b66212d7ec0b1e48fe7c1dc3e4f53c" },
     { name = "uvicorn", specifier = "==0.55.0" },
     { name = "websockets", specifier = "==17.4" },
