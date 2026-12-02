@@ -39,3 +39,5 @@ See [development and releases](development.md) and the [implementation plan](../
 [Resumable sessions](sessions.md) defines credentials, replay cursors, presence, expiry and subscription revocation.
 
 [Cross-worker distribution](distribution.md) defines the optional authenticated IPC seam, finite deduplication and application-owned version reconciliation.
+
+[Pretty Notebook shared-state qualification](prettynb.md) records actual application clients, optional cache invalidation, worker rejoin and messaging rollback.
