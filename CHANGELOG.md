@@ -1,5 +1,10 @@
 # Release notes
 
+## Network messaging — unreleased
+
+- Standalone ASGI WebSocket application with explicit authentication/origin/authorization policy and serialized JSON/binary sends.
+- Bounded envelopes, slow-consumer cleanup, caller-owned lifecycle and independent server interoperability.
+
 ## 0.1.0 — qualified foundation, unreleased
 
 - Standalone Python >=3.14 package with no external runtime dependencies.

@@ -1,6 +1,6 @@
 # Bounded in-memory messaging
 
-The initial gateway is process-local, ephemeral and used in one event loop. A peer is an identity, a session is a logical interaction and a connection has a bounded receive queue. Sessions survive individual connection closure until explicitly closed. There is no credential-based resumption, persistence, authentication or WebSocket adapter in this foundation.
+The initial gateway is process-local, ephemeral and used in one event loop. A peer is an identity, a session is a logical interaction and a connection has a bounded receive queue. Sessions survive individual connection closure until explicitly closed. The in-memory API itself has no authentication or persistence. The optional ASGI adapter supplies injected authentication/authorization and bounded JSON/binary messaging.
 
 ```python
 import asyncio
@@ -33,3 +33,5 @@ Disconnect releases subscriptions, discards queued messages and wakes all receiv
 See [development and releases](development.md) and the [implementation plan](../IMPLEMENTATION_PLAN.md).
 
 [Initial developer qualification](qualification-v0.1.md) records the foundation release-review scope and reproduction commands.
+
+[ASGI network messaging](asgi.md) defines authentication/origin policy, envelopes, backpressure and interoperability.
