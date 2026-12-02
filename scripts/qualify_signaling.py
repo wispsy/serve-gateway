@@ -179,7 +179,8 @@ async def exercise_browsers(origin, manifest, *, report=None, interruption=None)
 
             report["phase"] = "reconnect-and-revoke"
             await alpha.locator("#close-link").click()
-            await beta.locator("#close-link").click()
+            await expect(beta.locator("#link-status")).to_have_attribute("data-state", "idle")
+            await expect(beta.locator("#close-link")).to_be_disabled()
             new_alpha = await login(alpha, origin, manifest, "alpha", navigate=False)
             new_beta = await login(beta, origin, manifest, "beta", navigate=False)
             assert new_alpha != first_alpha and new_beta != first_beta
