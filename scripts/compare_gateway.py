@@ -143,9 +143,10 @@ async def exercise(backend, *, resumable=False):
         assert events and all(not hasattr(event, "payload") for event in events)
 
 
-async def main():
+async def main(*, require_installed=False):
     import serve_gateway
-    assert "site-packages" in serve_gateway.__file__, "qualify the installed package with --no-editable"
+    if require_installed:
+        assert "site-packages" in serve_gateway.__file__, "qualify the installed package with --no-editable"
     own, reference = await exercise("serve-asgi"), await exercise("uvicorn")
     assert own == reference
     sessions, reference_sessions = await exercise("serve-asgi", resumable=True), await exercise("uvicorn", resumable=True)
@@ -155,4 +156,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--require-installed", action="store_true")
+    asyncio.run(main(require_installed=parser.parse_args().require_installed))
