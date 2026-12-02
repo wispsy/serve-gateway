@@ -37,3 +37,5 @@ See [development and releases](development.md) and the [implementation plan](../
 [ASGI network messaging](asgi.md) defines authentication/origin policy, envelopes, backpressure and interoperability.
 
 [Resumable sessions](sessions.md) defines credentials, replay cursors, presence, expiry and subscription revocation.
+
+[Cross-worker distribution](distribution.md) defines the optional authenticated IPC seam, finite deduplication and application-owned version reconciliation.

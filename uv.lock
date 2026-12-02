@@ -33,6 +33,7 @@ source = { editable = "." }
 [package.dev-dependencies]
 qualification = [
     { name = "serve-asgi" },
+    { name = "serve-runner" },
     { name = "uvicorn" },
     { name = "websockets" },
 ]
@@ -42,9 +43,15 @@ qualification = [
 [package.metadata.requires-dev]
 qualification = [
     { name = "serve-asgi", git = "https://github.com/wispsy/serve-asgi?rev=2aff3edd2c933115bd536b1c7bfa141ae81b0213" },
+    { name = "serve-runner", git = "https://github.com/wispsy/serve-runner?rev=820380be33b66212d7ec0b1e48fe7c1dc3e4f53c" },
     { name = "uvicorn", specifier = "==0.55.0" },
     { name = "websockets", specifier = "==17.4" },
 ]
+
+[[package]]
+name = "serve-runner"
+version = "0.1.0"
+source = { git = "https://github.com/wispsy/serve-runner?rev=820380be33b66212d7ec0b1e48fe7c1dc3e4f53c#820380be33b66212d7ec0b1e48fe7c1dc3e4f53c" }
 
 [[package]]
 name = "uvicorn"

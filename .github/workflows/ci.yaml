@@ -43,3 +43,5 @@ jobs:
       - name: Verify independent ASGI backends
         if: matrix.os == 'ubuntu-latest'
         run: uv run --locked --group qualification python scripts/compare_gateway.py
+      - name: Verify multi-process IPC distribution
+        run: uv run --locked --group qualification python scripts/qualify_ipc.py

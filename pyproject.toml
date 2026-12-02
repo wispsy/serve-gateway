@@ -28,10 +28,12 @@ source-include = ["tests/**", "docs/**", "scripts/**", "IMPLEMENTATION_PLAN.md",
 
 [tool.uv.sources]
 serve-asgi = { git = "https://github.com/wispsy/serve-asgi", rev = "2aff3edd2c933115bd536b1c7bfa141ae81b0213" }
+serve-runner = { git = "https://github.com/wispsy/serve-runner", rev = "820380be33b66212d7ec0b1e48fe7c1dc3e4f53c" }
 
 [dependency-groups]
 qualification = [
     "serve-asgi",
+    "serve-runner",
     "uvicorn==0.55.0",
     "websockets==17.4",
 ]

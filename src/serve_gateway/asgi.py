@@ -127,10 +127,11 @@ def encode(value, limits, *, payload=None, binary=False):
 
 
 class GatewayApp:
-    def __init__(self, gateway=None, *, authenticate, authorize, allowed_origins=(), allow_missing_origin=False, limits=None):
+    def __init__(self, gateway=None, *, authenticate, authorize, allowed_origins=(), allow_missing_origin=False, limits=None, publisher=None):
         if not callable(authenticate) or not callable(authorize):
             raise ValueError("explicit asynchronous authentication and authorization callbacks are required")
         self.gateway = gateway if gateway is not None else Gateway()
+        self.publisher = publisher
         self._owns_gateway = gateway is None
         self.authenticate, self.authorize = authenticate, authorize
         self.allowed_origins = frozenset(allowed_origins)
@@ -321,10 +322,14 @@ class GatewayApp:
                     else:
                         if len(payload) > self.gateway.limits.max_message_bytes:
                             raise EnvelopeError(1009)
-                        report = self.gateway.publish(channel, payload, sender=connection.id)
-                        for rejected in report.rejected:
-                            if rejected in self._active:
-                                self._active[rejected].set()
+                        if self.publisher is None:
+                            report = self.gateway.publish(channel, payload, sender=connection.id)
+                            for rejected in report.rejected:
+                                if rejected in self._active:
+                                    self._active[rejected].set()
+                        else:
+                            async with asyncio.timeout(self.limits.timeout_send):
+                                report = await self.publisher(channel, payload, sender=connection.id)
                         await emit(reply | {"op": "published", "overflow": bool(report.rejected)})
             async def outgoing():
                 while True:

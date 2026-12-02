@@ -115,8 +115,17 @@ class Gateway:
             connection = self._connections[sender]
             peer_id = self._sessions[connection.session_id].peer_id
         message = Message(channel, payload, peer_id)
+        return self.deliver(message)
+
+    def deliver(self, message: Message) -> DeliveryReport:
+        """Deliver a validated, trusted envelope without replacing its identity."""
+        self._check_open()
+        if not isinstance(message, Message):
+            raise ValueError("message must be a Message")
+        if len(message.payload) > self.limits.max_message_bytes:
+            raise CapacityError("message byte limit reached")
         delivered, rejected = [], []
-        for connection_id in sorted(self._channels.get(channel, ())):
+        for connection_id in sorted(self._channels.get(message.channel, ())):
             queue = self._connections[connection_id]._queue
             if queue.full():
                 rejected.append(connection_id)
