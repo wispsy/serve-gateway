@@ -45,9 +45,13 @@ def hardware():
     return {"cpu_model": cpu, "logical_cpus": os.cpu_count(), "memory_bytes": memory}
 
 
+class GateFailure(AssertionError):
+    """A fixed fixture gate name, safe to retain in failure receipts."""
+
+
 def require(value, label):
     if not value:
-        raise AssertionError(label)
+        raise GateFailure(label)
 
 
 def latency(values):
@@ -111,7 +115,7 @@ async def mixed(args, report):
         except CapacityError:
             pass
         else:
-            raise AssertionError("peer capacity must reject")
+            raise GateFailure("peer capacity must reject")
         # A disconnected subscriber recovers one missed message from bounded replay.
         old = leases[0]
         gateway.disconnect(old.connection.id)
@@ -122,13 +126,16 @@ async def mixed(args, report):
         require([message.payload for message in leases[0].replay] == [b"missed"], "offline replay")
         values, dispatch, recovery = (deque(maxlen=4096) for _ in range(3))
         trends = deque(maxlen=256)
+        data["trends"] = []
         count = rejected = reconnects = peak_queue = 0
         start = sampled = time.monotonic()
         while time.monotonic() - start < args.seconds:
             count += 1
+            data["last_publish"] = count
             payload = count.to_bytes(8, "big") + b"x" * 1016
             begin = time.monotonic()
             delivery = gateway.publish("large", payload)
+            data["last_delivery"] = {"accepted": len(delivery.delivered), "rejected": len(delivery.rejected)}
             dispatch.append(time.monotonic() - begin)
             peak_queue = max(peak_queue, max(link._queue.qsize() for link in gateway.connections.values()))
             require(len(delivery.delivered) == args.peers - (count > 8), "fast subscriber delivery")
@@ -148,10 +155,11 @@ async def mixed(args, report):
                 recovery.append(time.monotonic() - begin)
             if time.monotonic() - sampled >= 0.5:
                 sample = snapshot(gateway)
+                trends.append(sample)
+                data.update(publishes=count, reconnects=reconnects, rejected=rejected, trends=list(trends))
                 check_resources(base, sample, args.peers)
                 require(sample["queue_depth"] <= 8, "queue capacity")
                 require(all(len(state.replay) <= 16 and state.replay_bytes <= 16384 for state in gateway._states.values()), "replay capacity")
-                trends.append(sample)
                 sampled = time.monotonic()
         require(count > 8 and rejected > 0 and reconnects > 0, "mixed workload progress")
         elapsed = time.monotonic() - start
@@ -271,11 +279,14 @@ async def cross_worker(args, report):
             trends, values = deque(maxlen=256), deque(maxlen=4096)
             while time.monotonic() - start < args.seconds or not rejoined:
                 sequence += 1
+                data["last_sequence"] = sequence
                 begin = time.perf_counter_ns()
                 payload = sequence.to_bytes(8, "big") + begin.to_bytes(8, "big") + b"x" * 1008
                 delivery = await bridge.publish("load", payload)
+                data["last_delivery"] = {"accepted": delivery.accepted, "rejected": delivery.rejected}
                 require(delivery.accepted == 3 and delivery.rejected == 0, "IPC acceptance accounting")
                 replies = await asyncio.gather(*(query(child, {"sequence": sequence}) for child, _ in active))
+                data["last_workers"] = replies
                 values.append((time.perf_counter_ns() - begin) / 1e9)
                 for reply, (_, baseline) in zip(replies, active):
                     require(reply["sequence"] == sequence, "all remote peers observed current sequence")
@@ -295,8 +306,9 @@ async def cross_worker(args, report):
                     rejoined = True
                 if time.monotonic() - sampled >= 0.5:
                     own = snapshot()
-                    check_resources(base, own, args.peers)
                     trends.append({"owner": own, "workers": [reply["sample"] for reply in replies]})
+                    data["trends"] = list(trends)
+                    check_resources(base, own, args.peers)
                     sampled = time.monotonic()
                 await asyncio.sleep(0.002)
             data.update(publishes=sequence, remote_deliveries=sequence * args.peers * 2,
@@ -324,6 +336,12 @@ async def cross_worker(args, report):
             gateway.close()
 
 
+async def exercise(args, report):
+    tracemalloc.start()
+    await mixed(args, report)
+    await cross_worker(args, report)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seconds", type=float, default=2, help="seconds for each mixed/IPC lane (0.5-600)")
@@ -345,15 +363,13 @@ def main():
               "source": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
               "source_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"])),
               "profile_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
-    async def exercise():
-        tracemalloc.start()
-        await mixed(args, report)
-        await cross_worker(args, report)
     try:
-        asyncio.run(exercise())
+        asyncio.run(exercise(args, report))
         report["passed"] = True
     except BaseException as exc:
         report["failure"] = type(exc).__name__
+        if isinstance(exc, GateFailure):
+            report["gate"] = str(exc)
         raise
     finally:
         args.output.parent.mkdir(parents=True, exist_ok=True)
