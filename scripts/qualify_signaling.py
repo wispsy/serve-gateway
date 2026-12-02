@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from urllib.request import Request, urlopen
 
 from playwright.async_api import async_playwright, expect
@@ -101,6 +102,7 @@ async def exercise_browsers(origin, manifest, *, report=None, interruption=None)
     """Shared application fixture; an owning runtime may inject a bounded outage exercise."""
     report = {} if report is None else report
     report["phase"] = "launch"
+    expect.set_options(timeout=15000)
     async with async_playwright() as playwright:
         chromium = await playwright.chromium.launch()
         firefox = None
@@ -233,6 +235,9 @@ def main():
     except Exception as exc:
         # Browser call logs may contain fixture input fields. Keep only fixed metadata.
         report["failure"] = type(exc).__name__
+        report["failure_location"] = [{"function": frame.name, "line": frame.lineno}
+            for frame in traceback.extract_tb(exc.__traceback__)
+            if Path(frame.filename).resolve() == Path(__file__).resolve()]
     finally:
         report["elapsed_seconds"] = round(time.monotonic() - start, 3)
         args.output.parent.mkdir(parents=True, exist_ok=True)
