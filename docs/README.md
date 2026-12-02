@@ -49,3 +49,5 @@ See [development and releases](development.md) and the [implementation plan](../
 [Configuration, diagnostics and recovery](operations.md) covers strict typed profiles, aggregate events, liveness/readiness and reconciled adapter replacement.
 
 [Core compatibility and guarantees](stability.md) records the v1 API, delivery/recovery contract and qualification evidence requirements.
+
+[Optional browser discovery and signaling](signaling.md) provides authorized opaque peer discovery and bounded browser-native offer/answer/ICE forwarding through gateway channels.
