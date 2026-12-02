@@ -41,3 +41,5 @@ See [development and releases](development.md) and the [implementation plan](../
 [Cross-worker distribution](distribution.md) defines the optional authenticated IPC seam, finite deduplication and application-owned version reconciliation.
 
 [Pretty Notebook shared-state qualification](prettynb.md) records actual application clients, optional cache invalidation, worker rejoin and messaging rollback.
+
+[Gateway security and abuse policy](security.md) covers principal quotas, identity/replay threats, redacted failures and seeded regression gates.

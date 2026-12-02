@@ -10,7 +10,7 @@ import time
 from typing import Protocol
 
 from .gateway import CapacityError, Gateway
-from .models import Connection, DeliveryReport, Message, Session, Subscription, identifier
+from .models import Connection, DeliveryReport, Message, PrincipalUsage, Session, Subscription, identifier
 
 
 class SessionError(ValueError):
@@ -203,6 +203,14 @@ class SessionGateway(Gateway):
 
     def subscriptions(self, session_id: str) -> tuple[str, ...]:
         return tuple(sorted(self._states[session_id].channels))
+
+    def usage(self, peer_id: str) -> PrincipalUsage:
+        base = super().usage(peer_id)
+        subscriptions = sum(len(self._states[session.id].channels) for session in self.sessions.values() if session.peer_id == peer_id)
+        return PrincipalUsage(base.sessions, base.connections, subscriptions)
+
+    def has_subscription(self, connection_id: str, channel: str) -> bool:
+        return channel in self._states[self.connections[connection_id].session_id].channels
 
     def subscribe(self, connection_id: str, channel: str) -> Subscription:
         self._check_open()

@@ -7,10 +7,11 @@ import json
 import struct
 
 import uvicorn
+from websockets.exceptions import InvalidStatus
 from websockets.asyncio.client import connect
 
 from serve_asgi import Config, Server
-from serve_gateway import GatewayApp, SessionGateway
+from serve_gateway import GatewayApp, PrincipalLimits, QuotaPolicy, SessionGateway
 
 
 async def authenticate(scope):
@@ -34,7 +35,8 @@ def unpack(raw):
 
 async def exercise(backend, *, resumable=False):
     app = GatewayApp(gateway=SessionGateway() if resumable else None,
-                     authenticate=authenticate, authorize=authorize, allowed_origins=("https://client.example",))
+                     authenticate=authenticate, authorize=authorize, allowed_origins=("https://client.example",),
+                     principal_policy=QuotaPolicy(PrincipalLimits(command_burst=256, commands_per_second=64)))
     if backend == "serve-asgi":
         server = Server(app, Config(port=0, lifespan="on"))
         task = asyncio.create_task(server.serve())
@@ -93,6 +95,24 @@ async def exercise(backend, *, resumable=False):
             assert json.loads(await second.recv())["op"] == "published"
             message = json.loads(await first.recv())
             assert message["peer"] == "two" and base64.b64decode(message["data"]) == b"hello\0\xff"
+            extra = []
+            try:
+                for _ in range(3):
+                    connection = await client("one").__aenter__()
+                    extra.append(connection)
+                    assert json.loads(await connection.recv())["op"] == "connected"
+                refused = False
+                try:
+                    async with client("one"):
+                        pass
+                except InvalidStatus as error:
+                    refused = error.response.status_code == 403
+                assert refused
+            finally:
+                await asyncio.gather(*(connection.close() for connection in extra))
+            async with asyncio.timeout(5):
+                while app.gateway.usage("one").connections != 1:
+                    await asyncio.sleep(0.01)
             await second.send(json.dumps({"v": 1, "op": "subscribe", "channel": "private"}))
             assert json.loads(await second.recv())["code"] == "forbidden"
         async with client("one", "serve-gateway.v1.binary") as first, client("two", "serve-gateway.v1.binary") as second:
@@ -107,7 +127,7 @@ async def exercise(backend, *, resumable=False):
         async with asyncio.timeout(5):
             while app.gateway.connections:
                 await asyncio.sleep(0.01)
-        return {"json": "pass", "binary": "pass", "authorization": "pass", "disconnect_cleanup": "pass"}
+        return {"json": "pass", "binary": "pass", "authorization": "pass", "principal_admission": "pass", "disconnect_cleanup": "pass"}
     finally:
         if backend == "serve-asgi":
             server.shutdown()

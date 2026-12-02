@@ -65,6 +65,13 @@ class DeliveryReport:
     rejected: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class PrincipalUsage:
+    sessions: int
+    connections: int
+    subscriptions: int
+
+
 class ConnectionClosed(OSError):
     """An in-memory connection has been disconnected."""
 
