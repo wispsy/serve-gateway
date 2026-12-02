@@ -14,6 +14,8 @@ Run affected tests after behavior changes. Linux/macOS CI runs the relevant suit
 
 The [optional browser profile](browser-qualification.md) installs a separate development group and runs native Chromium/Firefox data channels; it is not part of a base package installation.
 
+Manual CI accepts `macos_runner=macos-26-intel` (or `macos-15-intel`) when the default Arm pool cannot acquire a runner. Run `gh workflow run ci.yaml --ref BRANCH -f macos_runner=macos-26-intel`; add `-f browser_qualification=true` to include the installed Chromium/Firefox profile. All source, installed artifact, backend and IPC checks remain enabled. Record the actual runner/architecture with the receipt; normal PR/main defaults remain Linux plus `macos-latest`. See the [standard runner images](https://github.com/actions/runner-images#available-images).
+
 ## Release procedure
 
 1. Complete the owning milestone and record tests, source revision and operational limits in its issues/PRs.
