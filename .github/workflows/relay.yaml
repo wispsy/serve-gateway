@@ -1,0 +1,71 @@
+name: Browser relay network qualification
+
+on:
+  pull_request:
+    paths:
+      - src/serve_gateway/turn*.py
+      - src/serve_gateway/relay*.py
+      - src/serve_gateway/stun*.py
+      - src/serve_gateway/runtime_files.py
+      - src/serve_gateway/web/**
+      - src/serve_gateway/signaling_demo.py
+      - scripts/qualify_relay_network.py
+      - scripts/qualify_signaling.py
+      - .github/workflows/relay.yaml
+  push:
+    branches: [main]
+    paths:
+      - src/serve_gateway/turn*.py
+      - src/serve_gateway/relay*.py
+      - src/serve_gateway/stun*.py
+      - src/serve_gateway/runtime_files.py
+      - src/serve_gateway/web/**
+      - src/serve_gateway/signaling_demo.py
+      - scripts/qualify_relay_network.py
+      - scripts/qualify_signaling.py
+      - .github/workflows/relay.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-network-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browsers:
+    name: Chromium and Firefox relay fallback
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      - name: Install the locked development browser and certificate tools
+        run: |
+          python -m pip install uv==0.13.9
+          uv sync --locked --group browser-qualification --no-editable
+          uv run --locked --group browser-qualification --no-editable python -m playwright install --with-deps chromium firefox
+          sudo apt-get update -qq
+          sudo apt-get install -y libnss3-tools iproute2 iptables
+      - name: Verify forced relay and UDP/TCP-blocked fallback in a private network
+        run: |
+          sudo unshare --net bash -c '
+            set -e
+            ip link set lo up
+            ip link add relay-fixture type dummy
+            ip address add 198.18.0.1/24 dev relay-fixture
+            ip link set relay-fixture up
+            exec runuser -u "$1" -- "$2" -I scripts/qualify_relay_network.py --require-installed --output reports/relay-network.json
+          ' bash "$(id -un)" "$PWD/.venv/bin/python"
+      - name: Retain the sanitized browser and constrained-network receipt
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: relay-network
+          path: reports/relay-network.json
+          if-no-files-found: error
