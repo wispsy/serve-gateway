@@ -45,13 +45,20 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.14'
-      - name: Install the locked development browser and certificate tools
+      - name: Install the locked development packages
+        timeout-minutes: 3
         run: |
           python -m pip install uv==0.13.9
           uv sync --locked --group browser-qualification --no-editable
-          uv run --locked --group browser-qualification --no-editable python -m playwright install --with-deps chromium firefox
-          sudo apt-get update -qq
-          sudo apt-get install -y libnss3-tools iproute2 iptables
+      - name: Install browser system libraries
+        timeout-minutes: 4
+        run: uv run --locked --group browser-qualification --no-editable python -m playwright install-deps chromium firefox
+      - name: Download the exact Chromium and Firefox engines
+        timeout-minutes: 8
+        run: uv run --locked --group browser-qualification --no-editable python -m playwright install chromium firefox
+      - name: Install certificate and isolated-network tools
+        timeout-minutes: 3
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libnss3-tools iproute2 iptables
       - name: Verify forced relay and UDP/TCP-blocked fallback in a private network
         run: |
           sudo unshare --net bash -c '
