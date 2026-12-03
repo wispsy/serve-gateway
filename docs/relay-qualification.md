@@ -15,6 +15,11 @@ external interface or public connectivity. Certificate tooling
 generates a short-lived CA and server certificate; Chromium's private NSS store
 and the dedicated Firefox profile import that CA. Chain/name validation remains
 enabled, and an independent untrusted client must fail verification.
+Both browsers must also load a certificate-verified HTTPS fixture before the
+relay cases. The TLS fallback offers explicit literal-address and reserved
+`relay.test` URLs for the same certificate/listener; the fixture host maps only
+to the isolated interface. This covers the browsers' differing native ICE name
+resolution paths without treating host-file mapping as general DNS qualification.
 
 | Case | Required evidence |
 | --- | --- |
