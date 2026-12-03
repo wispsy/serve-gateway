@@ -104,6 +104,10 @@ class StunService:
                 del self._transactions[key]
 
     @property
+    def live(self):
+        return not self._closed
+
+    @property
     def status(self):
         self.sweep()
         return StunStatus(not self._closed, len(self._sources), len(self._transactions),
@@ -214,10 +218,7 @@ class _Protocol(asyncio.DatagramProtocol):
         try:
             response = owner.service.handle(packet, address)
             if response is not None:
-                if owner._transport.get_write_buffer_size() + len(response) <= owner.service.limits.max_output_bytes:
-                    owner._transport.sendto(response, address)
-                else:
-                    owner.output_dropped += 1
+                owner.send(response, address)
         except Exception:
             # Never let an event-loop traceback print datagrams or peer addresses.
             owner._failed = True
@@ -252,7 +253,18 @@ class StunServer:
 
     @property
     def ready(self):
-        return self._transport is not None and not self._transport.is_closing() and not self._closing and not self._failed and self.service.status.live
+        return self._transport is not None and not self._transport.is_closing() and not self._closing and not self._failed and self.service.live
+
+    def send(self, packet, address):
+        if not self.ready or self._transport.get_write_buffer_size() + len(packet) > self.service.limits.max_output_bytes:
+            self.output_dropped += 1
+            return False
+        try:
+            self._transport.sendto(packet, address)
+            return True
+        except (OSError, ValueError):
+            self.transport_errors += 1
+            return False
 
     @property
     def address(self):

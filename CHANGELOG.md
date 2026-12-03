@@ -5,6 +5,8 @@
 - Bounded STUN wire codec, standard-library HMAC/fingerprint verification and IPv4/IPv6 address helpers.
 - Published vectors, malformed-input and integrity-boundary regressions; no additional runtime dependency or core export change.
 - Independently owned UDP Binding service with finite source/transaction/rate/output budgets, retransmission/collision handling and cancellation-safe socket/CLI cleanup.
+- Authenticated TURN UDP allocations, temporary account-bound credentials, nonce renewal, permissions/channels and opaque bidirectional forwarding with finite port, byte and packet budgets.
+- Optional TCP/TLS client access to the same UDP relay pool with bounded framing, pre-handshake capacity reservation, certificate verification tests and immediate connection-owned allocation cleanup.
 
 ## Browser qualification — unreleased
 
