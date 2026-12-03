@@ -76,7 +76,7 @@ jobs:
             ip address add 198.18.0.1/24 dev relay-fixture
             ip link set relay-fixture up
             ip route add default dev relay-fixture
-            printf '\n198.18.0.1 relay.test\n' >> /etc/hosts
+            printf "\n198.18.0.1 relay.test\n" >> /etc/hosts
             exec runuser -u "$1" -- "$2" -I scripts/qualify_relay_network.py --require-installed --output reports/relay-network.json
           ' bash "$(id -un)" "$PWD/.venv/bin/python"
       - name: Retain the sanitized browser and constrained-network receipt
