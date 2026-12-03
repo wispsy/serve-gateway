@@ -52,7 +52,14 @@ jobs:
           uv sync --locked --group browser-qualification --no-editable
       - name: Install browser system libraries
         timeout-minutes: 4
-        run: uv run --locked --group browser-qualification --no-editable python -m playwright install-deps chromium firefox
+        run: |
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          sources = Path('/etc/apt/sources.list.d/ubuntu.sources')
+          sources.write_text(sources.read_text().replace('http://azure.archive.ubuntu.com/ubuntu/', 'https://archive.ubuntu.com/ubuntu/'))
+          Path('/etc/apt/apt.conf.d/99-relay-download-limits').write_text('Acquire::Retries "2"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30";\n')
+          PY
+          uv run --locked --group browser-qualification --no-editable python -m playwright install-deps chromium firefox
       - name: Download the exact Chromium and Firefox engines
         timeout-minutes: 8
         run: uv run --locked --group browser-qualification --no-editable python -m playwright install chromium firefox
