@@ -2,11 +2,19 @@
 
 Transport-independent peers, sessions, channels and bounded messaging, with an authenticated ASGI adapter and optional resumable sessions.
 
-Python >=3.14. Linux and macOS are the initial qualification targets. No external Python runtime dependencies. The current 0.1.0 source label is unreleased; the initial APIs are a bounded developer foundation.
+Python >=3.14, with CPython 3.14 on Linux and macOS qualified. No external Python runtime dependencies. Version 1.0.0 establishes the documented stable core API and compatibility policy.
 
 See [getting started and supported behavior](docs/README.md), the [coordinated implementation plan](IMPLEMENTATION_PLAN.md), and [Project 32](https://github.com/orgs/wispsy/projects/32).
 
 [Sustained messaging qualification](docs/load.md) provides reproducible mixed fan-out, session recovery and cross-worker resource measurements.
+
+Install the stable release with Python 3.14+:
+
+```sh
+python -m pip install serve-gateway==1.0.0
+```
+
+For source development:
 
 ```sh
 uv sync --locked

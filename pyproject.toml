@@ -1,6 +1,6 @@
 [project]
 name = "serve-gateway"
-version = "0.1.0"
+version = "1.0.0"
 description = "Transport-independent peers, sessions, channels and bounded messaging."
 readme = "README.md"
 license = "MIT"
