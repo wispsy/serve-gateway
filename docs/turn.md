@@ -232,3 +232,7 @@ uv run --locked python -W error -m unittest discover -s tests -p 'test_turn_stre
 
 Protocol references: [RFC 8489](https://www.rfc-editor.org/rfc/rfc8489.html),
 [RFC 8656](https://www.rfc-editor.org/rfc/rfc8656.html).
+
+[Relay qualification](relay-qualification.md) defines actual browser-selected
+relay and independently blocked UDP/TCP fallback acceptance and exact network
+boundaries.

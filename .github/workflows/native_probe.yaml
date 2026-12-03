@@ -1,0 +1,54 @@
+name: Optional native DTLS feasibility
+
+on:
+  pull_request:
+    paths:
+      - scripts/probe_native_dtls.py
+      - docs/native-endpoints.md
+      - .github/workflows/native_probe.yaml
+  push:
+    branches: [main]
+    paths:
+      - scripts/probe_native_dtls.py
+      - docs/native-endpoints.md
+      - .github/workflows/native_probe.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-feasibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: DTLS feasibility (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      - name: Install the isolated development probe runner
+        run: python -m pip install uv==0.13.9
+      - name: Evaluate the exact optional DTLS candidate without project dependencies
+        run: >-
+          uv run --no-project --python 3.14
+          --with pyOpenSSL==26.4.0 --with cryptography==50.0.2
+          --with cffi==2.1.1 --with pycparser==3.12
+          python -I -W error scripts/probe_native_dtls.py --output reports/native-dtls.json
+      - name: Retain the sanitized feasibility receipt
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: native-dtls-${{ matrix.os }}
+          path: reports/native-dtls.json
+          if-no-files-found: error

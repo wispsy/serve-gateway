@@ -35,7 +35,7 @@ def http(origin, path, *, value=None, control=None):
 
 
 @asynccontextmanager
-async def fixture_server(root, manifest, *, negotiation_timeout=5):
+async def fixture_server(root, manifest, *, negotiation_timeout=5, relay_arguments=()):
     credentials, ready = root / "manifest.json", root / "ready.json"
     credentials.write_text(json.dumps(manifest))
     credentials.chmod(0o600)
@@ -46,7 +46,7 @@ async def fixture_server(root, manifest, *, negotiation_timeout=5):
         listener.listen(128)
         process = await asyncio.create_subprocess_exec(sys.executable, "-I", "-m", "serve_gateway.signaling_demo",
             "--manifest", str(credentials), "--ready", str(ready), "--fd", str(listener.fileno()),
-            "--negotiation-timeout", str(negotiation_timeout), "--qualification-controls",
+            "--negotiation-timeout", str(negotiation_timeout), "--qualification-controls", *relay_arguments,
             pass_fds=(listener.fileno(),), start_new_session=True,
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         async with asyncio.timeout(15):
