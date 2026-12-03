@@ -56,6 +56,32 @@ fragmented/coalesced frames, handshake capacity, stalled readers/writers and
 cancellation-safe socket ownership. These checks establish their declared
 boundaries; they do not measure sustained bandwidth by themselves.
 
+## Bounded parser and traffic profile
+
+`scripts/relay_profile.py` runs a seeded 10,000-case corpus against an injected
+in-memory pool, followed by a 60-second real UDP relay run with four independent
+authenticated clients and 256-byte bidirectional ChannelData. Mutations cannot
+cause external network traffic: the parser pool has no sockets. The corpus mixes
+valid authenticated operations, invalid integrity/framing, truncation, random
+bytes and varying sources. It requires successful/refused/dropped cases and
+checks finite source/transaction/allocation/permission/channel state after every
+operation. Close must release all state.
+
+The traffic run paces each client at no more than 100 round trips/second, requires
+at least ten completed round trips/second per client, and bounds p99 latency to
+one second. It reuses existing resource observations, bounds live traced growth
+to 8 MiB, peak RSS growth to 64 MiB and descriptors during traffic to the joined
+count plus two. Default-deallocation and close must release all owned tasks and
+descriptors. The source bounds durations to 1–120 seconds, clients to 1–4 and
+corpus size to 100–20,000. This finite profile measures correctness and resource
+trends at its declared offered load; it does not establish maximum bandwidth or
+production endurance. Linux/macOS CI uses normal installed packages and retains
+the source/profile/settings, counts, latency and resource observations.
+
+```sh
+uv run --locked --no-editable python -I -W error scripts/relay_profile.py --require-installed
+```
+
 Certificate store references:
 [Chromium Linux certificate management](https://chromium.googlesource.com/chromium/src.git/+/master/docs/linux/cert_management.md),
 [Firefox CA configuration](https://support.mozilla.org/en-US/kb/setting-certificate-authorities-firefox).
