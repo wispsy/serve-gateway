@@ -57,7 +57,11 @@ def trust(database, ca):
 
 
 def isolated():
-    if sys.platform != 'linux' or {name for _, name in socket.if_nameindex()} != {'lo', 'relay-fixture'} or os.stat('/proc/self/ns/net').st_ino == os.stat('/proc/1/ns/net').st_ino:
+    if sys.platform != 'linux' or {name for _, name in socket.if_nameindex()} != {'lo', 'relay-fixture'}:
+        raise RuntimeError('explicit_private_network_namespace_required')
+    # Hosted Linux can restrict reading another process's namespace to root.
+    initial_namespace = int(command(['sudo', '-n', 'stat', '-Lc', '%i', '/proc/1/ns/net']))
+    if os.stat('/proc/self/ns/net').st_ino == initial_namespace:
         raise RuntimeError('explicit_private_network_namespace_required')
 
 
