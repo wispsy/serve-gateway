@@ -45,7 +45,7 @@ def certificates(root):
         '-subj', '/CN=localhost', '-keyout', str(key), '-out', str(csr)])
     extensions = root / 'extensions'
     extensions.write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n'
-        'extendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:198.18.0.1\n')
+        'extendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,DNS:relay.test,IP:127.0.0.1,IP:198.18.0.1\n')
     command(['openssl', 'x509', '-req', '-in', str(csr), '-CA', str(ca), '-CAkey', str(ca_key),
         '-set_serial', '1', '-days', '2', '-extfile', str(extensions), '-out', str(cert)])
     ca_key.chmod(0o600)
@@ -161,6 +161,34 @@ async def browser_pair(root, ca, report):
 browser_pair = asynccontextmanager(browser_pair)
 
 
+async def https_trust(contexts, ssl_context, report):
+    async def serve(reader, writer):
+        try:
+            async with asyncio.timeout(3):
+                await reader.readuntil(b'\r\n\r\n')
+                writer.write(b'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok')
+                await writer.drain()
+        except (OSError, ValueError, asyncio.IncompleteReadError, TimeoutError):
+            pass
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except (OSError, ConnectionError):
+                pass
+    async with await asyncio.start_server(serve, '198.18.0.1', 0, ssl=ssl_context, limit=4096) as server:
+        url = 'https://relay.test:' + str(server.sockets[0].getsockname()[1])
+        report['browser_https_trust'] = []
+        for context in contexts:
+            page = await context.new_page()
+            try:
+                response = await page.goto(url, timeout=15000)
+                assert response.status == 200
+                report['browser_https_trust'].append(True)
+            finally:
+                await page.close()
+
+
 async def exercise(root, contexts, relay, secret, urls, name, profile, report):
     from playwright.async_api import expect
     directory = root / name
@@ -221,7 +249,22 @@ async def run(report, *, require_installed):
         secret.chmod(0o600)
         ca, cert, key = certificates(root)
         issuer = SharedSecretCredentials(secret.read_bytes(), realm='relay.invalid')
-        async with TurnServer(issuer, host='198.18.0.1', port=0, tcp_port=0, tls_port=0, ssl_context=tls_context(cert, key),
+        tls_failures = Counter()
+        class ObservedTLS(ssl.SSLObject):
+            def do_handshake(self):
+                try:
+                    return super().do_handshake()
+                except (ssl.SSLWantReadError, ssl.SSLWantWriteError):
+                    raise
+                except ssl.SSLError as error:
+                    reason = getattr(error, 'reason', 'OTHER_TLS_ERROR')
+                    label = reason if reason in tls_failures or len(tls_failures) < 16 else 'OTHER_TLS_ERROR'
+                    tls_failures[label] += 1
+                    report['tls_failures'] = dict(tls_failures)
+                    raise
+        server_context = tls_context(cert, key)
+        server_context.sslobject_class = ObservedTLS
+        async with TurnServer(issuer, host='198.18.0.1', port=0, tcp_port=0, tls_port=0, ssl_context=server_context,
                 addresses=(RelayAddress('198.18.0.1'),),
                 relay_limits=RelayLimits(max_allocations=16, max_per_account=4),
                 peer_policy=PeerPolicy(('198.18.0.0/24',))) as relay:
@@ -239,8 +282,8 @@ async def run(report, *, require_installed):
             relay.service.handle = observed
             udp_port = relay.address[1]
             tcp_port, tls_port = (relay.stream_addresses[name][1] for name in ('tcp', 'tls'))
-            udp_url, tcp_url, tls_url = (f'turn:198.18.0.1:{udp_port}?transport=udp',
-                f'turn:198.18.0.1:{tcp_port}?transport=tcp', f'turns:198.18.0.1:{tls_port}?transport=tcp')
+            udp_url, tcp_url, tls_url = (f'turn:relay.test:{udp_port}?transport=udp',
+                f'turn:relay.test:{tcp_port}?transport=tcp', f'turns:relay.test:{tls_port}?transport=tcp')
             # Independent clients verify chain/hostname and require a failure with untrusted roots.
             context = ssl.create_default_context(cafile=ca)
             _, writer = await asyncio.open_connection('198.18.0.1', tls_port, ssl=context, server_hostname='localhost')
@@ -256,6 +299,8 @@ async def run(report, *, require_installed):
             assert with_untrusted
             report['tls_verification'] = {'trusted_chain_and_name': True, 'untrusted_root_refused': True, 'browser_bypass': False}
             async with browser_pair(root, ca, report) as contexts:
+                report['phase'] = 'browser-https-trust'
+                await https_trust(contexts, server_context, report)
                 for context in contexts:
                     await context.add_init_script('''
                         window.relayEvidence = {types: [], errors: [], states: [], gathering: [], configuration: []};
