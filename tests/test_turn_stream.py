@@ -140,7 +140,14 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         await client.send(b'\0')
         await asyncio.sleep(0.04)
         await client.send(b'\1')
-        self.assertEqual(await asyncio.wait_for(client.reader.read(1), 0.1), b'')
+        try:
+            closed = await asyncio.wait_for(client.reader.read(1), 0.1)
+        except ConnectionResetError:
+            # Aborting an incomplete TCP frame may report a reset instead of EOF.
+            pass
+        else:
+            self.assertEqual(closed, b'')
+        await self.eventually(lambda: not stream._sessions)
         stream.limits = replace(stream.limits, timeout_idle=0.03)
         idle = await self.client()
         self.assertEqual(await asyncio.wait_for(idle.reader.read(1), 1), b'')
