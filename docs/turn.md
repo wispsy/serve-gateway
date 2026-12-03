@@ -5,10 +5,10 @@ TURN UDP profile using the standard library. It is independent of gateway
 messaging, signaling, ASGI and runner. The base runtime dependency set remains
 empty. See [STUN framing and Binding](stun.md) for the shared wire codec.
 
-This stage supplies authenticated UDP allocations and UDP relayed peer traffic.
-TCP/TLS client access, browser fallback, restricted-network qualification and
-supervised operation have separate Project tasks. The implementation is not yet
-a qualified public relay or a native WebRTC endpoint.
+This stage supplies UDP relayed peer traffic with UDP, TCP and TLS client access.
+Browser fallback, restricted-network qualification and supervised operation have
+separate Project tasks. The implementation is not yet a qualified public relay or
+a native WebRTC endpoint.
 
 ## Application ownership and credentials
 
@@ -129,6 +129,52 @@ addresses or payloads.
 
 ## Local CLI and verification
 
+### TCP and TLS clients
+
+`TurnServer(..., tcp_port=3478)` explicitly enables a TCP listener alongside UDP.
+`tls_port=5349, ssl_context=...` adds a separate TLS listener using a server
+`SSLContext` with minimum TLS 1.2. `turn_stream.tls_context(certfile, keyfile)`
+creates that context from application-owned certificate/key files. Clients must
+validate the trusted certificate chain and configured server name. Certificates,
+trust distribution and renewal remain operator-owned; no insecure client
+verification override is supplied. These transports still request UDP relay
+endpoints; peer TCP relaying is not implemented.
+
+TCP/TLS listeners share the UDP service's allocation/account quotas, pool,
+permissions and byte/packet budgets. Each connection has a unique context, so
+reusing a TCP endpoint cannot inherit another connection's allocation or nonce.
+Connection loss releases its allocation and cached transactions immediately.
+Stopping an independently borrowed `TurnStreamServer` closes only its own
+listener/sessions; the owner retains the shared service and pool.
+
+Framing accepts fragmented/coalesced STUN and four-byte-padded ChannelData.
+Invalid frame types/lengths, input overflow and excessive frames per read close
+that connection. Stream defaults bound each listener to 64 active connections
+(including incomplete TLS handshakes), eight per source IP, a backlog of 64,
+64 KiB input/output and 128 frames per read. Accept admission also consumes the
+shared control source/rate budget before starting TLS. Handshakes have 10 seconds,
+incomplete frames a fixed 10 seconds, idle connections 120 seconds and stalled
+writes five seconds. Trickling partial bytes does not reset the frame deadline.
+Output is written directly to a bounded transport buffer; slow/full output closes
+the client and releases its allocation. There is no additional writer queue.
+The limits are configurable with `StreamLimits`; tighter byte limits can refuse
+otherwise valid larger data frames.
+
+```sh
+uv run python -m serve_gateway.turn_server \
+  --secret-file /private/application/relay-secret --realm relay.example \
+  --host 127.0.0.1 --port 3478 --tcp-port 3478 --tls-port 5349 \
+  --cert-file /private/application/fullchain.pem \
+  --key-file /private/application/private-key.pem
+```
+
+The readiness record includes each explicitly selected stream listener. Startup
+failure in any listener rolls back all earlier listeners and relay ports. Shutdown
+also closes active connections and incomplete TLS handshakes, with a two-second
+default cleanup deadline.
+
+### UDP fixture
+
 ```sh
 uv run python -m serve_gateway.turn_server \
   --secret-file /private/application/relay-secret \
@@ -148,10 +194,15 @@ indications/channels, permission/channel/session expiry, account quotas,
 transaction collisions, byte/packet pressure and partial/cancelled startup.
 Published STUN vectors qualify shared integrity calculations. Independent
 browser and restricted-network interoperability are tracked separately.
+TCP/TLS tests generate short-lived fixture certificates with the development
+`openssl` CLI, validate TLS identity without bypasses, and cover fragmented and
+coalesced framing, handshake capacity, stalled frames/writes, disconnect cleanup
+and partial-startup rollback from source and installed distributions.
 
 ```sh
 uv run --locked python -W error -m unittest discover -s tests -p 'test_turn.py' -v
 uv run --locked python -W error -m unittest discover -s tests -p 'test_relay_credentials.py' -v
+uv run --locked python -W error -m unittest discover -s tests -p 'test_turn_stream.py' -v
 ```
 
 Protocol references: [RFC 8489](https://www.rfc-editor.org/rfc/rfc8489.html),

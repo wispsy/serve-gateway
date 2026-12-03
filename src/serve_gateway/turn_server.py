@@ -16,6 +16,7 @@ import time
 from .relay_credentials import SharedSecretCredentials, _secret
 from .stun_server import StunServer
 from .turn import PeerPolicy, RelayLimits, RelaySlot, TurnService
+from .turn_stream import TurnStreamServer, tls_context
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,7 +205,8 @@ class TurnServer:
 
     def __init__(self, credentials, *, host="127.0.0.1", port=3478, sock=None,
                  addresses=(RelayAddress("127.0.0.1"),), limits=None, relay_limits=None,
-                 peer_policy=None, clock=time.monotonic, wall_clock=time.time):
+                 peer_policy=None, clock=time.monotonic, wall_clock=time.time,
+                 tcp_port=None, tls_port=None, ssl_context=None, stream_limits=None):
         selected = RelayLimits() if relay_limits is None else relay_limits
         self.pool = RelayPool(addresses, selected, receive=self._receive, fatal=self._fail, clock=clock)
         self.service = TurnService(credentials, self.pool, send=self._send, limits=limits,
@@ -212,12 +214,17 @@ class TurnServer:
         self.pool.max_output_bytes = self.service.limits.max_output_bytes
         self.pool.timeout_close = self.service.limits.timeout_close
         self.control = StunServer(self.service, host=host, port=port, sock=sock)
+        if tls_port is not None and ssl_context is None or tls_port is None and ssl_context is not None:
+            raise ValueError("TLS port and server certificate context must be selected together")
+        self.streams = tuple(TurnStreamServer(self.service, host=host, port=value,
+            ssl_context=ssl_context if secure else None, limits=stream_limits)
+            for secure, value in ((False, tcp_port), (True, tls_port)) if value is not None)
         self._used = self._closing = self._failed = False
         self._maintenance = self._cleanup = None
 
     @property
     def ready(self):
-        return not self._closing and not self._failed and self.pool.ready and self.control.ready
+        return not self._closing and not self._failed and self.pool.ready and self.control.ready and all(stream.ready for stream in self.streams)
 
     @property
     def address(self):
@@ -226,6 +233,10 @@ class TurnServer:
     @property
     def status(self):
         return self.service.status
+
+    @property
+    def stream_addresses(self):
+        return {"tls" if stream.ssl_context is not None else "tcp": stream.address for stream in self.streams}
 
     def _send(self, packet, address):
         return self.control.send(packet, address)
@@ -243,6 +254,9 @@ class TurnServer:
         try:
             while not self._closing:
                 await asyncio.sleep(self.service.relay_limits.sweep_interval)
+                if not self.ready:
+                    self._fail()
+                    return
                 self.service.sweep(force=True)
         except asyncio.CancelledError:
             pass
@@ -256,6 +270,8 @@ class TurnServer:
         try:
             await self.pool.start()
             await self.control.start()
+            for stream in self.streams:
+                await stream.start()
             if not self.ready:
                 raise RuntimeError("turn_server_not_ready")
             self._maintenance = asyncio.create_task(self._maintain())
@@ -269,7 +285,10 @@ class TurnServer:
             if self._maintenance is not None:
                 self._maintenance.cancel()
                 await asyncio.gather(self._maintenance, return_exceptions=True)
+            results = await asyncio.gather(*(stream.close() for stream in self.streams), return_exceptions=True)
             await self.control.close()
+            if any(isinstance(result, BaseException) for result in results):
+                raise RuntimeError("turn_stream_cleanup_failed")
         finally:
             await self.pool.close()
 
@@ -307,16 +326,20 @@ def read_secret(path):
 async def _run(args):
     credentials = SharedSecretCredentials(read_secret(args.secret_file), realm=args.realm)
     addresses = tuple(RelayAddress(value) for value in (args.relay_host or ["127.0.0.1"]))
+    context = tls_context(args.cert_file, args.key_file) if args.tls_port is not None else None
     sock = socket.socket(fileno=os.dup(args.fd)) if args.fd is not None else None
     try:
         async with TurnServer(credentials, host=args.host, port=args.port, sock=sock,
-                addresses=addresses, peer_policy=PeerPolicy(tuple(args.allow_peer))) as server:
+                addresses=addresses, peer_policy=PeerPolicy(tuple(args.allow_peer)),
+                tcp_port=args.tcp_port, tls_port=args.tls_port, ssl_context=context) as server:
             stop = asyncio.Event()
             loop = asyncio.get_running_loop()
             for item in (signal.SIGTERM, signal.SIGINT):
                 loop.add_signal_handler(item, stop.set)
             print(json.dumps({"ready": server.ready, "pid": os.getpid(), "address": server.address,
-                "capabilities": ["stun-udp-binding", "turn-udp"], "relay_capacity": server.service.relay_limits.max_allocations}), flush=True)
+                "streams": server.stream_addresses,
+                "capabilities": ["stun-udp-binding", "turn-udp"] + ["turn-" + key for key in server.stream_addresses],
+                "relay_capacity": server.service.relay_limits.max_allocations}), flush=True)
             requested, failed = asyncio.create_task(stop.wait()), asyncio.create_task(server.control._closed.wait())
             try:
                 await asyncio.wait((requested, failed), return_when=asyncio.FIRST_COMPLETED)
@@ -342,9 +365,15 @@ def main():
     parser.add_argument("--fd", type=int)
     parser.add_argument("--relay-host", action="append")
     parser.add_argument("--allow-peer", action="append", default=[])
+    parser.add_argument("--tcp-port", type=int)
+    parser.add_argument("--tls-port", type=int)
+    parser.add_argument("--cert-file", type=Path)
+    parser.add_argument("--key-file", type=Path)
     args = parser.parse_args()
     if args.fd is not None and args.fd < 0:
         parser.error("invalid TURN descriptor")
+    if args.tls_port is not None and (args.cert_file is None or args.key_file is None) or args.tls_port is None and (args.cert_file is not None or args.key_file is not None):
+        parser.error("TLS requires --tls-port, --cert-file and --key-file together")
     try:
         asyncio.run(_run(args))
     except Exception:
