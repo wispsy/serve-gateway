@@ -9,7 +9,9 @@ separate.
 
 The Linux browser workflow installs the declared development tools and normal
 gateway package, then creates a disposable network namespace with loopback and
-one isolated fixture interface. It has no public route. Certificate tooling
+one isolated fixture interface. A default route points only to that dummy
+interface so browser route discovery has a primary local address; it has no
+external interface or public connectivity. Certificate tooling
 generates a short-lived CA and server certificate; Chromium's private NSS store
 and the dedicated Firefox profile import that CA. Chain/name validation remains
 enabled, and an independent untrusted client must fail verification.

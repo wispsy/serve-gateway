@@ -248,13 +248,16 @@ async def run(report, *, require_installed):
             async with browser_pair(root, ca, report) as contexts:
                 for context in contexts:
                     await context.add_init_script('''
-                        window.relayEvidence = {types: [], errors: [], states: []};
+                        window.relayEvidence = {types: [], errors: [], states: [], gathering: [], configuration: []};
                         const keep = (key, value) => { if (window.relayEvidence[key].length < 32) window.relayEvidence[key].push(value); };
                         window.RTCPeerConnection = new Proxy(window.RTCPeerConnection, { construct(target, args) {
                             const pc = Reflect.construct(target, args);
+                            const configuration = pc.getConfiguration();
+                            keep('configuration', {servers: configuration.iceServers.length, policy: configuration.iceTransportPolicy});
                             pc.addEventListener('icecandidate', event => { if (event.candidate) keep('types', event.candidate.type); });
                             pc.addEventListener('icecandidateerror', event => keep('errors', event.errorCode));
                             pc.addEventListener('connectionstatechange', () => keep('states', pc.connectionState));
+                            pc.addEventListener('icegatheringstatechange', () => keep('gathering', pc.iceGatheringState));
                             return pc;
                         }});
                     ''')
