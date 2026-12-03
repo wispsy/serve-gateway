@@ -7,7 +7,7 @@ in `scripts/qualify_relay_network.py`. Passing evidence qualifies the recorded
 source and finite settings; public deployment and registry publication remain
 separate.
 
-The Linux browser workflow installs the declared development tools and normal
+The Ubuntu 24.04 browser workflow installs the declared development tools and normal
 gateway package, then creates a disposable network namespace with loopback and
 one isolated fixture interface. A default route points only to that dummy
 interface so browser route discovery has a primary local address; it has no

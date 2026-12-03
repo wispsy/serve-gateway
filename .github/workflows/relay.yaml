@@ -36,7 +36,7 @@ concurrency:
 jobs:
   browsers:
     name: Chromium and Firefox relay fallback
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -67,6 +67,7 @@ jobs:
         timeout-minutes: 3
         run: sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libnss3-tools iproute2 iptables
       - name: Verify forced relay and UDP/TCP-blocked fallback in a private network
+        id: qualification
         run: |
           sudo unshare --net bash -c '
             set -e
@@ -79,7 +80,7 @@ jobs:
             exec runuser -u "$1" -- "$2" -I scripts/qualify_relay_network.py --require-installed --output reports/relay-network.json
           ' bash "$(id -un)" "$PWD/.venv/bin/python"
       - name: Retain the sanitized browser and constrained-network receipt
-        if: always()
+        if: ${{ always() && steps.qualification.outcome != 'skipped' }}
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: relay-network
