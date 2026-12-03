@@ -2,6 +2,8 @@
 
 The [optional STUN foundation](stun.md) begins the separately qualified first-party relay track; stable messaging exports remain independent.
 
+[Authenticated UDP relaying](turn.md) defines credential admission, allocation leases, peer policy, finite capacity and socket ownership.
+
 The initial gateway is process-local, ephemeral and used in one event loop. A peer is an identity, a session is a logical interaction and a connection has a bounded receive queue. Sessions survive individual connection closure until explicitly closed. The in-memory API itself has no authentication or persistence. The optional ASGI adapter supplies injected authentication/authorization and bounded JSON/binary messaging.
 
 ```python
