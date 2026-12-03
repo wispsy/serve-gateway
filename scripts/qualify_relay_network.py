@@ -44,7 +44,7 @@ def certificates(root):
         '-subj', '/CN=localhost', '-keyout', str(key), '-out', str(csr)])
     extensions = root / 'extensions'
     extensions.write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n'
-        'extendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1\n')
+        'extendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:198.18.0.1\n')
     command(['openssl', 'x509', '-req', '-in', str(csr), '-CA', str(ca), '-CAkey', str(ca_key),
         '-set_serial', '1', '-days', '2', '-extfile', str(extensions), '-out', str(cert)])
     ca_key.chmod(0o600)
@@ -101,9 +101,9 @@ async def udp_probe(address, *, available):
         sock.close()
 
 
-async def tcp_blocked(port):
+async def tcp_blocked(address):
     try:
-        _, writer = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', port), 0.25)
+        _, writer = await asyncio.wait_for(asyncio.open_connection(*address[:2]), 0.25)
     except TimeoutError:
         return
     writer.close()
@@ -211,7 +211,7 @@ async def run(report, *, require_installed):
         secret.chmod(0o600)
         ca, cert, key = certificates(root)
         issuer = SharedSecretCredentials(secret.read_bytes(), realm='relay.invalid')
-        async with TurnServer(issuer, port=0, tcp_port=0, tls_port=0, ssl_context=tls_context(cert, key),
+        async with TurnServer(issuer, host='198.18.0.1', port=0, tcp_port=0, tls_port=0, ssl_context=tls_context(cert, key),
                 addresses=(RelayAddress('198.18.0.1'),),
                 relay_limits=RelayLimits(max_allocations=16, max_per_account=4),
                 peer_policy=PeerPolicy(('198.18.0.0/24',))) as relay:
@@ -229,16 +229,16 @@ async def run(report, *, require_installed):
             relay.service.handle = observed
             udp_port = relay.address[1]
             tcp_port, tls_port = (relay.stream_addresses[name][1] for name in ('tcp', 'tls'))
-            udp_url, tcp_url, tls_url = (f'turn:127.0.0.1:{udp_port}?transport=udp',
-                f'turn:127.0.0.1:{tcp_port}?transport=tcp', f'turns:localhost:{tls_port}?transport=tcp')
+            udp_url, tcp_url, tls_url = (f'turn:198.18.0.1:{udp_port}?transport=udp',
+                f'turn:198.18.0.1:{tcp_port}?transport=tcp', f'turns:198.18.0.1:{tls_port}?transport=tcp')
             # Independent clients verify chain/hostname and require a failure with untrusted roots.
             context = ssl.create_default_context(cafile=ca)
-            _, writer = await asyncio.open_connection('127.0.0.1', tls_port, ssl=context, server_hostname='localhost')
+            _, writer = await asyncio.open_connection('198.18.0.1', tls_port, ssl=context, server_hostname='localhost')
             writer.close()
             await writer.wait_closed()
             with_untrusted = False
             try:
-                _, untrusted = await asyncio.open_connection('127.0.0.1', tls_port, ssl=ssl.create_default_context(), server_hostname='localhost')
+                _, untrusted = await asyncio.open_connection('198.18.0.1', tls_port, ssl=ssl.create_default_context(), server_hostname='localhost')
                 untrusted.close()
                 await untrusted.wait_closed()
             except ssl.SSLCertVerificationError:
@@ -266,7 +266,7 @@ async def run(report, *, require_installed):
                     assert report['udp_blocked_tcp']['tcp_allocations'] >= 2
                 async with blocked(udp_port, tcp_port=tcp_port):
                     await udp_probe(relay.address, available=False)
-                    await tcp_blocked(tcp_port)
+                    await tcp_blocked(relay.stream_addresses['tcp'])
                     await exercise(root, contexts, relay, secret, (udp_url, tcp_url, tls_url), 'udp_tcp_blocked_tls', profile, report)
                     assert report['udp_tcp_blocked_tls']['tls_allocations'] >= 2
         assert all(entry.sock.fileno() == -1 for entry in relay.pool._endpoints.values())
