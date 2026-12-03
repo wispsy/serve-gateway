@@ -1,6 +1,6 @@
 # Core gateway compatibility and guarantees
 
-This is the v1 core contract selected for release qualification. The source version remains the unreleased `0.1.0` scaffold until a separately authorized version/publication change. Optional discovery, signaling, relays and native endpoints are not part of this contract and do not block core qualification.
+Version 1.0.0 establishes this stable core contract and the compatibility policy below. Optional discovery, signaling, relays and native endpoints are not part of this contract and do not block core qualification.
 
 ## Supported surface and compatibility
 

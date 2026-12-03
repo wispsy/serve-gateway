@@ -93,7 +93,7 @@ source = { git = "https://github.com/wispsy/serve-asgi?rev=85d0fba8a039ca8c7f0ea
 
 [[package]]
 name = "serve-gateway"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "." }
 
 [package.dev-dependencies]
