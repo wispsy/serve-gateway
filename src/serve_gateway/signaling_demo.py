@@ -12,16 +12,13 @@ import signal
 import socket
 import stat
 from urllib.parse import urlsplit
-from uuid import uuid4
 
 from .models import identifier
+from .policy import PrincipalLimits, QuotaPolicy
+from .relay_browser import RelayBrowserConfig
+from .relay_credentials import SharedSecretCredentials
+from .runtime_files import private_parent as _private_parent, write_receipt as _write_receipt, remove_receipts
 from .signaling import SignalingApp, SignalingLimits, _constant, _pairs
-
-
-def _private_parent(path):
-    info = path.parent.stat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise ValueError("fixture_directory_must_be_private")
 
 
 def _token(value):
@@ -57,11 +54,15 @@ def load_manifest(path):
 class DemoApp:
     """Example-only cookie login and assets, with explicitly enabled test controls."""
 
-    def __init__(self, manifest, origin, *, limits=None, controls=False):
+    def __init__(self, manifest, origin, *, limits=None, controls=False, relay=None):
         parsed = urlsplit(origin)
         if parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or not parsed.port or parsed.path or parsed.query or parsed.fragment or parsed.netloc != f"127.0.0.1:{parsed.port}":
             raise ValueError("fixture_requires_an_explicit_loopback_origin")
         self.origin, self.manifest, self.controls = origin, load_manifest(manifest), controls
+        if relay is not None and not isinstance(relay, RelayBrowserConfig):
+            raise ValueError("explicit typed browser relay configuration required")
+        self.relay = relay
+        self.relay_quota = QuotaPolicy(PrincipalLimits(command_burst=8, commands_per_second=1))
         if controls and "control" not in self.manifest:
             raise ValueError("qualification_controls_require_a_separate_credential")
         self.pairs = {frozenset(pair) for pair in self.manifest["pairs"]}
@@ -83,6 +84,7 @@ class DemoApp:
             return principal in self.manifest["peers"] if action == "join" else frozenset((principal, other)) in self.pairs
         self.signaling = SignalingApp(authenticate=authenticate, authorize=authorize,
                                      allowed_origins=(origin,), limits=limits)
+        self._authenticate = authenticate
 
     async def _body(self, receive):
         result = bytearray()
@@ -131,14 +133,30 @@ class DemoApp:
                 "request_ms": round(1000 * (limits.timeout_policy + limits.timeout_send)) + 1000,
                 "ping_ms": max(100, round(1000 * limits.timeout_peer / 3)),
                 "max_packet_bytes": limits.max_packet_bytes, "max_candidates": limits.max_candidates_per_peer})
-        elif method == "POST" and path in ("/session", "/__qualification"):
+        elif method == "POST" and path in ("/session", "/__qualification", "/relay-settings"):
             origins = [value for key, value in scope.get("headers", ()) if key.lower() == b"origin"]
             if origins != [self.origin.encode()]:
                 await response(403, {"error": "denied"})
                 return
             try:
                 value = await self._body(receive)
-                if path == "/session":
+                if path == "/relay-settings":
+                    principal = await self._authenticate(scope)
+                    if principal is None:
+                        await response(401, {"error": "denied"})
+                        return
+                    if not isinstance(value, dict) or value:
+                        raise ValueError
+                    if not self.relay_quota.connect(principal):
+                        await response(429, {"error": "limited"})
+                        return
+                    try:
+                        configured = self.relay.configuration(principal) if self.relay is not None else {
+                            "rtc": {"iceServers": [], "iceTransportPolicy": "all"}}
+                        await response(200, configured)
+                    finally:
+                        self.relay_quota.disconnect(principal)
+                elif path == "/session":
                     if not isinstance(value, dict) or set(value) != {"identity", "key"}:
                         raise ValueError
                     expected = self.manifest["peers"].get(value["identity"]) if isinstance(value["identity"], str) else None
@@ -164,25 +182,6 @@ class DemoApp:
             await response(404, {"error": "not_found"})
 
 
-def _write_receipt(path, value):
-    path = Path(path)
-    _private_parent(path)
-    if path.exists() or path.is_symlink():
-        info = path.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise ValueError("fixture_receipt_must_be_private")
-    temporary = path.with_name("." + path.name + "." + uuid4().hex)
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, "w") as output:
-            json.dump(value, output)
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
-    info = path.stat()
-    return info.st_dev, info.st_ino
-
-
 async def run(args):
     from serve_asgi import Config, Listener, Server
     if args.fd is not None:
@@ -203,8 +202,13 @@ async def run(args):
         if sock.family != socket.AF_INET or address[0] != "127.0.0.1" or address[1] == 0:
             raise ValueError("fixture_listener_must_be_loopback")
         origin = f"http://127.0.0.1:{address[1]}"
+        relay = None
+        if args.relay_secret is not None:
+            from .turn_server import read_secret
+            relay = RelayBrowserConfig(SharedSecretCredentials(read_secret(args.relay_secret), realm=args.relay_realm),
+                tuple(args.relay_url), ttl=args.relay_ttl, policy=args.ice_policy)
         app = DemoApp(args.manifest, origin, limits=SignalingLimits(timeout_negotiation=args.negotiation_timeout),
-                      controls=args.qualification_controls)
+                      controls=args.qualification_controls, relay=relay)
         server = Server(app, Config(lifespan="on", timeout_shutdown=1), listener=Listener(fd=sock.fileno()))
         loop = asyncio.get_running_loop()
         for selected in (signal.SIGINT, signal.SIGTERM):
@@ -233,13 +237,7 @@ async def run(args):
         if task is not None:
             await asyncio.gather(task, return_exceptions=True)
         sock.close()
-        for path, identity in owned.items():
-            try:
-                info = path.lstat()
-                if (info.st_dev, info.st_ino) == identity:
-                    path.unlink()
-            except FileNotFoundError:
-                pass
+        remove_receipts(owned)
 
 
 def main():
@@ -253,9 +251,16 @@ def main():
     parser.add_argument("--heartbeat", type=Path)
     parser.add_argument("--negotiation-timeout", type=float, default=30)
     parser.add_argument("--qualification-controls", action="store_true")
+    parser.add_argument("--relay-secret", type=Path)
+    parser.add_argument("--relay-realm", default="serve-gateway")
+    parser.add_argument("--relay-url", action="append", default=[])
+    parser.add_argument("--relay-ttl", type=int, default=300)
+    parser.add_argument("--ice-policy", choices=("all", "relay"), default="all")
     args = parser.parse_args()
     if not 0 <= args.port <= 65535 or args.fd is not None and args.fd < 0:
         parser.error("invalid fixture listener")
+    if bool(args.relay_url) != (args.relay_secret is not None) or not args.relay_url and args.ice_policy != "all":
+        parser.error("relay URLs and private secret must be selected together")
     try:
         asyncio.run(run(args))
     except Exception:

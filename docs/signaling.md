@@ -52,7 +52,35 @@ Peer TTL is 60 seconds, renewed only by ping. Negotiation TTL is fixed at 30 sec
 
 Disconnect, peer expiry and shutdown release owned channels, subscriptions and negotiation state. Queued signals are checked for live state before output. The service stores **no SDP or ICE history** outside its finite gateway delivery queues. `Signaling` can also be used directly by trusted Python adapters through connect/command/outgoing/disconnect/sweep/close. That owner must enforce its transport admission, call `outgoing` before exposing queued payloads and schedule periodic `sweep` when idle. One event loop owns the service. Callers must not mutate its internal gateway or substitute untrusted message envelopes.
 
-State is process-local: route all participants in a discovery/signaling group to the same owner. This layer does not provide distributed discovery, session migration, durable event replay or direct connectivity across arbitrary NATs. STUN/TURN and native endpoints remain the separately approved GW-11/GW-12 decisions. Application authentication and external shared state remain application-owned.
+State is process-local: route all participants in a discovery/signaling group to the same owner. This layer does not provide distributed discovery, session migration, durable event replay or direct connectivity across arbitrary NATs. The optional [first-party relay](turn.md) and native endpoint feasibility have independent qualification gates. Application authentication and external shared state remain application-owned.
+
+## Optional browser relay configuration
+
+The private loopback fixture defaults to `iceServers: []` and ICE policy `all`.
+To select a relay explicitly, pass `--relay-secret PRIVATE_FILE`, `--relay-realm
+REALM`, one to four `--relay-url` values and optionally `--ice-policy relay` to
+`python -m serve_gateway.signaling_demo`. The secret and realm must match the
+selected relay. Each URL specifies its host, port and `transport=udp` or
+`transport=tcp`; `turns:` requires TCP. No relay is discovered or started by the
+fixture. `RelayBrowserConfig` provides the corresponding application-owned seam.
+
+Before each new link, the packaged client posts an empty object to
+`/relay-settings`. Issuance requires the existing authenticated fixture cookie,
+one exact allowed Origin and a valid manifest account. Responses are marked
+`no-store`; public assets/settings/health expose no relay credentials. The
+endpoint retains an eight-request burst and one-request/second budget per
+account, using the existing finite principal quota implementation. Stable hashed
+account IDs preserve relay quotas across expiry usernames; default credential
+admission TTL is 300 seconds. Link creation fetches fresh configuration with a
+finite deadline; closing/replacing the peer while it is pending prevents stale
+configuration from creating a connection.
+
+Fixture account membership authorizes relay use; signaling pair grants govern
+discovery and offer/answer/ICE forwarding. TURN peer policy independently governs
+network destinations. A later signaling grant change cannot revoke an already
+admitted relay allocation or peer data already shared with an authorized peer.
+Applications own credential delivery, admission policy and explicit session
+revocation. See the relay guide for credential expiry and fixed session ceilings.
 
 ## Verification
 

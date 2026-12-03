@@ -10,7 +10,7 @@
 <body>
   <main>
     <header><span class="eyebrow">BROWSER DATA CHANNEL EXAMPLE</span><h1>Peer link</h1>
-      <p>Discover an allowed peer, then exchange messages directly between browsers.</p></header>
+      <p>Discover an allowed peer, then exchange messages between browsers.</p></header>
     <section aria-labelledby="session-heading">
       <h2 id="session-heading">1. Connect to discovery</h2>
       <form id="login">
@@ -23,21 +23,21 @@
       <button id="disconnect-signaling" type="button" disabled>Disconnect discovery</button>
     </section>
     <section aria-labelledby="peers-heading">
-      <h2 id="peers-heading">2. Open a direct link</h2>
+      <h2 id="peers-heading">2. Open a peer link</h2>
       <div class="row"><label>Visible peer <select id="peer"><option value="">Select a visible peer</option></select></label>
         <button id="refresh" type="button" disabled>Refresh peers</button><button id="link" type="button" disabled>Open link</button></div>
       <label class="check"><input id="auto-answer" type="checkbox" checked> Accept incoming links automatically</label>
       <div class="row"><button id="accept" type="button" disabled>Accept incoming link</button><button id="close-link" type="button" disabled>Close link</button></div>
-      <p id="link-status" role="status" data-state="idle">No direct link</p>
+      <p id="link-status" role="status" data-state="idle">No peer link</p>
     </section>
     <section aria-labelledby="messages-heading">
       <h2 id="messages-heading">3. Send a browser message</h2>
-      <form id="message-form" class="row"><label>Message <input id="message" maxlength="4096" autocomplete="off"></label><button id="send" type="submit" disabled>Send directly</button></form>
+      <form id="message-form" class="row"><label>Message <input id="message" maxlength="4096" autocomplete="off"></label><button id="send" type="submit" disabled>Send</button></form>
       <ol id="messages" aria-live="polite"></ol>
-      <p class="detail">A connected direct link can keep carrying messages after discovery disconnects.</p>
+      <p class="detail">A connected peer link can keep carrying messages after discovery disconnects.</p>
     </section>
     <p id="notice" role="status" class="notice"></p>
-    <footer>Private loopback fixture. Browser WebRTC handles connectivity and encryption. No media or relay service is configured.</footer>
+    <footer>Private loopback fixture. Browser WebRTC handles connectivity and encryption.</footer>
   </main>
 </body>
 </html>

@@ -29,7 +29,7 @@ class PeerDemo {
     });
     byId("disconnect-signaling").addEventListener("click", () => this.disconnectSignaling());
     byId("refresh").addEventListener("click", () => this.refresh().catch(() => this.notice("Could not refresh peers.")));
-    byId("link").addEventListener("click", () => this.openLink(byId("peer").value).catch(() => this.notice("Could not open a direct link.")));
+    byId("link").addEventListener("click", () => this.openLink(byId("peer").value).catch(() => this.notice("Could not open a peer link.")));
     byId("accept").addEventListener("click", () => {
       if (this.waitingOffer) this.accept(this.waitingOffer).catch(() => this.failLink("Link failed"));
     });
@@ -37,7 +37,7 @@ class PeerDemo {
     byId("message-form").addEventListener("submit", (event) => {
       event.preventDefault();
       try { this.send(byId("message").value); }
-      catch { this.notice("The direct link could not send that message."); }
+      catch { this.notice("The peer link could not send that message."); }
     });
     window.addEventListener("pagehide", () => { this.disconnectSignaling(); this.resetLink(); });
   }
@@ -218,9 +218,20 @@ class PeerDemo {
     pc.onconnectionstatechange = () => {
       if (this.pc === pc && ["failed", "closed"].includes(pc.connectionState)) this.failLink("Direct link closed");
     };
-    this.linkState("connecting", "Opening direct link…");
+    this.linkState("connecting", "Opening peer link…");
     this.armTimeout();
     return pc;
+  }
+
+  async configurePeer(pc) {
+    const response = await fetch("/relay-settings", { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: "{}",
+      signal: AbortSignal.timeout(this.settings.request_ms) });
+    if (!response.ok || this.pc !== pc) throw new Error("relay_settings_unavailable");
+    const value = await response.json();
+    if (this.pc !== pc || !value.rtc || !Array.isArray(value.rtc.iceServers) || value.rtc.iceServers.length > 4 ||
+        !["all", "relay"].includes(value.rtc.iceTransportPolicy)) throw new Error("relay_settings_invalid");
+    pc.setConfiguration(value.rtc);
   }
 
   attachChannel(channel, pc) {
@@ -235,7 +246,7 @@ class PeerDemo {
     };
     channel.onmessage = (event) => {
       if (this.pc !== pc) return;
-      if (typeof event.data !== "string" || bytes(event.data) > 65536) { this.failLink("Invalid direct message"); return; }
+      if (typeof event.data !== "string" || bytes(event.data) > 65536) { this.failLink("Invalid peer message"); return; }
       this.metrics.received++;
       this.message("Received", event.data);
     };
@@ -248,6 +259,7 @@ class PeerDemo {
     this.metrics.attempts++;
     const pc = this.makePeer();
     try {
+      await this.configurePeer(pc);
       this.attachChannel(pc.createDataChannel("messages", { ordered: true }), pc);
       await pc.setLocalDescription(await pc.createOffer());
       if (this.pc !== pc) return;
@@ -269,6 +281,7 @@ class PeerDemo {
     this.remoteIce = earlyIce;
     this.remoteCount = earlyIce.length;
     try {
+      await this.configurePeer(pc);
       await pc.setRemoteDescription({ type: "offer", sdp: packet.description });
       if (this.pc !== pc) return;
       await this.flushRemote();
@@ -312,7 +325,7 @@ class PeerDemo {
     this.localIce = this.remoteIce = this.waitingIce = [];
     byId("accept").disabled = true;
     if (pc) pc.close();
-    this.linkState("idle", "No direct link");
+    this.linkState("idle", "No peer link");
   }
   failLink(text) { this.resetLink(); this.linkState("idle", text); }
   closeLink() {

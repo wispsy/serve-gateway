@@ -2,7 +2,7 @@
 
 import argparse
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 import ipaddress
 import json
 import os
@@ -14,6 +14,7 @@ import stat
 import time
 
 from .relay_credentials import SharedSecretCredentials, _secret
+from .runtime_files import remove_receipts, write_receipt
 from .stun_server import StunServer
 from .turn import PeerPolicy, RelayLimits, RelaySlot, TurnService
 from .turn_stream import TurnStreamServer, tls_context
@@ -324,10 +325,16 @@ def read_secret(path):
 
 
 async def _run(args):
+    heartbeat = args.heartbeat or os.environ.get("SERVE_HEARTBEAT_PATH")
+    receipts = [os.path.abspath(path) for path in (args.ready, heartbeat, args.metrics) if path is not None]
+    protected = {os.path.abspath(path) for path in (args.secret_file, args.cert_file, args.key_file) if path is not None}
+    if len(set(receipts)) != len(receipts) or set(receipts) & protected:
+        raise ValueError("relay_receipts_require_distinct_paths")
     credentials = SharedSecretCredentials(read_secret(args.secret_file), realm=args.realm)
     addresses = tuple(RelayAddress(value) for value in (args.relay_host or ["127.0.0.1"]))
     context = tls_context(args.cert_file, args.key_file) if args.tls_port is not None else None
     sock = socket.socket(fileno=os.dup(args.fd)) if args.fd is not None else None
+    owned = {}
     try:
         async with TurnServer(credentials, host=args.host, port=args.port, sock=sock,
                 addresses=addresses, peer_policy=PeerPolicy(tuple(args.allow_peer)),
@@ -336,13 +343,24 @@ async def _run(args):
             loop = asyncio.get_running_loop()
             for item in (signal.SIGTERM, signal.SIGINT):
                 loop.add_signal_handler(item, stop.set)
-            print(json.dumps({"ready": server.ready, "pid": os.getpid(), "address": server.address,
+            receipt = {"ready": server.ready, "pid": os.getpid(), "address": server.address,
                 "streams": server.stream_addresses,
                 "capabilities": ["stun-udp-binding", "turn-udp"] + ["turn-" + key for key in server.stream_addresses],
-                "relay_capacity": server.service.relay_limits.max_allocations}), flush=True)
+                "relay_capacity": server.service.relay_limits.max_allocations}
+            if args.ready:
+                owned[args.ready] = write_receipt(args.ready, receipt)
+            print(json.dumps(receipt), flush=True)
             requested, failed = asyncio.create_task(stop.wait()), asyncio.create_task(server.control._closed.wait())
             try:
-                await asyncio.wait((requested, failed), return_when=asyncio.FIRST_COMPLETED)
+                while not requested.done() and not failed.done():
+                    status = asdict(server.status)
+                    if heartbeat:
+                        owned[heartbeat] = write_receipt(heartbeat, {"timestamp": loop.time(),
+                            "ready": server.ready, "progress": status["received"]})
+                    if args.metrics:
+                        owned[args.metrics] = write_receipt(args.metrics, {"pid": os.getpid(),
+                            "timestamp": loop.time(), "ready": server.ready, **status})
+                    await asyncio.wait((requested, failed), timeout=0.1, return_when=asyncio.FIRST_COMPLETED)
             finally:
                 for task in (requested, failed):
                     task.cancel()
@@ -354,6 +372,7 @@ async def _run(args):
     finally:
         if sock is not None:
             sock.close()
+        remove_receipts(owned)
 
 
 def main():
@@ -369,6 +388,9 @@ def main():
     parser.add_argument("--tls-port", type=int)
     parser.add_argument("--cert-file", type=Path)
     parser.add_argument("--key-file", type=Path)
+    parser.add_argument("--ready", type=Path)
+    parser.add_argument("--heartbeat", type=Path)
+    parser.add_argument("--metrics", type=Path)
     args = parser.parse_args()
     if args.fd is not None and args.fd < 0:
         parser.error("invalid TURN descriptor")
