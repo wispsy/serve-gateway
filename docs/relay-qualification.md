@@ -20,7 +20,7 @@ enabled, and an independent untrusted client must fail verification.
 | --- | --- |
 | Direct default | Existing Chromium/Firefox profile with no configured ICE server; selected host/peer-reflexive pairs and data with signaling disconnected. |
 | Forced UDP relay | Both browsers select a local relay candidate, exchange data in both directions, and continue after signaling disconnects; relay byte counts increase. |
-| UDP blocked | An independent UDP Binding probe times out under an owned firewall rule; browser configuration offers UDP and TCP; selected relays have live TCP allocations and carry data. |
+| UDP blocked | An independent UDP Binding probe is denied or times out under an owned firewall rule; browser configuration offers UDP and TCP; selected relays have live TCP allocations and carry data. |
 | UDP and plain TCP blocked | Independent probes verify both blocks; browser configuration additionally offers trusted TLS; selected relays have live TLS allocations and carry data. |
 
 Firewall changes are refused outside the explicit private namespace, scoped to
