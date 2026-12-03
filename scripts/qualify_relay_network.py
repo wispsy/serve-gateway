@@ -5,6 +5,7 @@ import asyncio
 from collections import Counter
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+import errno
 import hashlib
 import importlib.util
 from importlib.metadata import version
@@ -89,13 +90,18 @@ async def udp_probe(address, *, available):
     sock.setblocking(False)
     try:
         request = StunMessage(Method.BINDING, MessageClass.REQUEST, secrets.token_bytes(12))
-        await asyncio.get_running_loop().sock_sendto(sock, encode(request), address)
+        try:
+            await asyncio.get_running_loop().sock_sendto(sock, encode(request), address)
+        except PermissionError:
+            if available:
+                raise
+            return 'permission_denied'
         try:
             packet = await asyncio.wait_for(asyncio.get_running_loop().sock_recv(sock, 4096), 0.25 if not available else 2)
         except TimeoutError:
             if available:
                 raise
-            return
+            return 'timeout'
         assert available and decode(packet).transaction_id == request.transaction_id
     finally:
         sock.close()
@@ -105,7 +111,11 @@ async def tcp_blocked(address):
     try:
         _, writer = await asyncio.wait_for(asyncio.open_connection(*address[:2]), 0.25)
     except TimeoutError:
-        return
+        return 'timeout'
+    except OSError as error:
+        if error.errno in (errno.EPERM, errno.EACCES):
+            return 'permission_denied'
+        raise
     writer.close()
     await writer.wait_closed()
     raise AssertionError('plain_tcp_was_not_blocked')
@@ -264,12 +274,12 @@ async def run(report, *, require_installed):
                 await udp_probe(relay.address, available=True)
                 await exercise(root, contexts, relay, secret, (udp_url,), 'forced_udp', profile, report)
                 async with blocked(udp_port):
-                    await udp_probe(relay.address, available=False)
+                    report['tcp_fallback_block_evidence'] = {'udp': await udp_probe(relay.address, available=False)}
                     await exercise(root, contexts, relay, secret, (udp_url, tcp_url), 'udp_blocked_tcp', profile, report)
                     assert report['udp_blocked_tcp']['tcp_allocations'] >= 2
                 async with blocked(udp_port, tcp_port=tcp_port):
-                    await udp_probe(relay.address, available=False)
-                    await tcp_blocked(relay.stream_addresses['tcp'])
+                    report['tls_fallback_block_evidence'] = {'udp': await udp_probe(relay.address, available=False),
+                        'tcp': await tcp_blocked(relay.stream_addresses['tcp'])}
                     await exercise(root, contexts, relay, secret, (udp_url, tcp_url, tls_url), 'udp_tcp_blocked_tls', profile, report)
                     assert report['udp_tcp_blocked_tls']['tls_allocations'] >= 2
         assert all(entry.sock.fileno() == -1 for entry in relay.pool._endpoints.values())
