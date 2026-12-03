@@ -282,8 +282,9 @@ async def run(report, *, require_installed):
             relay.service.handle = observed
             udp_port = relay.address[1]
             tcp_port, tls_port = (relay.stream_addresses[name][1] for name in ('tcp', 'tls'))
-            udp_url, tcp_url, tls_url = (f'turn:relay.test:{udp_port}?transport=udp',
-                f'turn:relay.test:{tcp_port}?transport=tcp', f'turns:relay.test:{tls_port}?transport=tcp')
+            udp_url, tcp_url, tls_url, tls_dns_url = (f'turn:198.18.0.1:{udp_port}?transport=udp',
+                f'turn:198.18.0.1:{tcp_port}?transport=tcp', f'turns:198.18.0.1:{tls_port}?transport=tcp',
+                f'turns:relay.test:{tls_port}?transport=tcp')
             # Independent clients verify chain/hostname and require a failure with untrusted roots.
             context = ssl.create_default_context(cafile=ca)
             _, writer = await asyncio.open_connection('198.18.0.1', tls_port, ssl=context, server_hostname='localhost')
@@ -325,7 +326,7 @@ async def run(report, *, require_installed):
                 async with blocked(udp_port, tcp_port=tcp_port):
                     report['tls_fallback_block_evidence'] = {'udp': await udp_probe(relay.address, available=False),
                         'tcp': await tcp_blocked(relay.stream_addresses['tcp'])}
-                    await exercise(root, contexts, relay, secret, (udp_url, tcp_url, tls_url), 'udp_tcp_blocked_tls', profile, report)
+                    await exercise(root, contexts, relay, secret, (udp_url, tcp_url, tls_url, tls_dns_url), 'udp_tcp_blocked_tls', profile, report)
                     assert report['udp_tcp_blocked_tls']['tls_allocations'] >= 2
         assert all(entry.sock.fileno() == -1 for entry in relay.pool._endpoints.values())
         report['cleanup'] = {'relay_sockets_closed': True, 'browser_contexts_closed': True}
