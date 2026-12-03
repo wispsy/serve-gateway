@@ -11,6 +11,7 @@ class PeerDemo {
     this.sequence = 0;
     this.events = [];
     this.processing = false;
+    this.creating = null;
     this.localIce = [];
     this.remoteIce = [];
     this.waitingIce = [];
@@ -164,7 +165,7 @@ class PeerDemo {
         const packet = this.events.shift();
         if (packet.op === "offer") {
           if (typeof packet.description !== "string" || bytes(packet.description) > 32768) throw new Error("description_budget");
-          if (this.pc || this.waitingOffer) { this.request("cancel", { negotiation: packet.negotiation }).catch(() => {}); continue; }
+          if (this.pc || this.waitingOffer || this.creating) { this.request("cancel", { negotiation: packet.negotiation }).catch(() => {}); continue; }
           this.metrics.incoming++;
           this.waitingOffer = packet;
           this.waitingIce = [];
@@ -199,8 +200,23 @@ class PeerDemo {
     if (target.length >= this.settings.max_candidates) throw new Error("candidate_budget");
     target.push(candidate);
   }
-  makePeer() {
-    const pc = new RTCPeerConnection({ iceServers: [] });
+  async makePeer() {
+    if (this.pc || this.creating) throw new Error("link_unavailable");
+    const pending = { controller: new AbortController() };
+    this.creating = pending;
+    const timer = setTimeout(() => pending.controller.abort(), this.settings.request_ms);
+    let configuration;
+    try {
+      configuration = await this.peerSettings(pending.controller.signal);
+      if (this.creating !== pending || !this.ws) throw new Error("link_cancelled");
+    } catch (error) {
+      if (this.creating === pending) this.failLink("Link configuration unavailable");
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      if (this.creating === pending) this.creating = null;
+    }
+    const pc = new RTCPeerConnection(configuration);
     this.pc = pc;
     this.localIce = [];
     this.remoteIce = [];
@@ -216,22 +232,22 @@ class PeerDemo {
     };
     pc.ondatachannel = (event) => { if (this.pc === pc) this.attachChannel(event.channel, pc); };
     pc.onconnectionstatechange = () => {
-      if (this.pc === pc && ["failed", "closed"].includes(pc.connectionState)) this.failLink("Direct link closed");
+      if (this.pc === pc && ["failed", "closed"].includes(pc.connectionState)) this.failLink("Peer link closed");
     };
     this.linkState("connecting", "Opening peer link…");
     this.armTimeout();
     return pc;
   }
 
-  async configurePeer(pc) {
+  async peerSettings(signal) {
     const response = await fetch("/relay-settings", { method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json" }, body: "{}",
-      signal: AbortSignal.timeout(this.settings.request_ms) });
-    if (!response.ok || this.pc !== pc) throw new Error("relay_settings_unavailable");
+      signal });
+    if (!response.ok) throw new Error("relay_settings_unavailable");
     const value = await response.json();
-    if (this.pc !== pc || !value.rtc || !Array.isArray(value.rtc.iceServers) || value.rtc.iceServers.length > 4 ||
+    if (!value.rtc || !Array.isArray(value.rtc.iceServers) || value.rtc.iceServers.length > 4 ||
         !["all", "relay"].includes(value.rtc.iceTransportPolicy)) throw new Error("relay_settings_invalid");
-    pc.setConfiguration(value.rtc);
+    return value.rtc;
   }
 
   attachChannel(channel, pc) {
@@ -241,7 +257,7 @@ class PeerDemo {
       if (this.pc !== pc) return;
       clearTimeout(this.linkTimer);
       this.metrics.connections++;
-      this.linkState("connected", "Direct link connected");
+      this.linkState("connected", "Peer link connected");
       this.notice("");
     };
     channel.onmessage = (event) => {
@@ -250,16 +266,15 @@ class PeerDemo {
       this.metrics.received++;
       this.message("Received", event.data);
     };
-    channel.onclose = () => { if (this.pc === pc) this.failLink("Direct link closed"); };
+    channel.onclose = () => { if (this.pc === pc) this.failLink("Peer link closed"); };
   }
 
   async openLink(target) {
     if (!isHandle(target) || this.pc || this.waitingOffer) throw new Error("link_unavailable");
     this.notice("");
     this.metrics.attempts++;
-    const pc = this.makePeer();
+    const pc = await this.makePeer();
     try {
-      await this.configurePeer(pc);
       this.attachChannel(pc.createDataChannel("messages", { ordered: true }), pc);
       await pc.setLocalDescription(await pc.createOffer());
       if (this.pc !== pc) return;
@@ -277,11 +292,10 @@ class PeerDemo {
     this.waitingIce = [];
     byId("accept").disabled = true;
     this.negotiation = packet.negotiation;
-    const pc = this.makePeer();
+    const pc = await this.makePeer();
     this.remoteIce = earlyIce;
     this.remoteCount = earlyIce.length;
     try {
-      await this.configurePeer(pc);
       await pc.setRemoteDescription({ type: "offer", sdp: packet.description });
       if (this.pc !== pc) return;
       await this.flushRemote();
@@ -320,6 +334,8 @@ class PeerDemo {
   }
   resetLink() {
     clearTimeout(this.linkTimer);
+    if (this.creating) this.creating.controller.abort();
+    this.creating = null;
     const pc = this.pc;
     this.pc = this.channel = this.negotiation = this.waitingOffer = null;
     this.localIce = this.remoteIce = this.waitingIce = [];
