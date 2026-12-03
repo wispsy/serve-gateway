@@ -84,3 +84,30 @@ class TurnClient:
         transaction = secrets.token_bytes(12)
         return await self.request(M.CHANNEL_BIND, StunAttribute(A.CHANNEL_NUMBER, struct.pack('!HH', number, 0)),
             self.peer_attribute(peer, transaction), transaction=transaction)
+
+
+class TurnStreamClient(TurnClient):
+    def __init__(self, reader, writer, credential, *, modern=False):
+        self.reader, self.writer, self.credential, self.modern = reader, writer, credential, modern
+        self.realm = self.nonce = self.password_algorithms = None
+
+    async def close(self):
+        self.writer.close()
+        try:
+            await self.writer.wait_closed()
+        except (OSError, ConnectionError):
+            pass
+
+    async def send(self, packet):
+        self.writer.write(packet)
+        await self.writer.drain()
+
+    async def receive(self):
+        async def read():
+            header = await self.reader.readexactly(4)
+            kind, size = struct.unpack('!HH', header)
+            remaining = size + 16 if kind & 0xC000 == 0 else (size + 3) & ~3
+            if remaining > 65548:
+                raise AssertionError('oversized stream response')
+            return header + await self.reader.readexactly(remaining)
+        return await asyncio.wait_for(read(), 2)
