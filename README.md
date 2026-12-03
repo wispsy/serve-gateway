@@ -21,3 +21,7 @@ uv run python -m unittest discover -s tests -v
 [Core compatibility and guarantees](docs/stability.md) records the v1 API, delivery/recovery contract and qualification evidence requirements.
 
 [Optional browser discovery and signaling](docs/signaling.md) provides authorized opaque peer discovery and bounded browser-native offer/answer/ICE forwarding through gateway channels.
+
+[Optional STUN protocol foundation](docs/stun.md) supplies bounded wire framing, integrity/fingerprint checks and IPv4/IPv6 address helpers for the first-party relay track.
+
+[Authenticated UDP relaying](docs/turn.md) adds temporary credentials, finite TURN allocations, peer permissions and bidirectional UDP forwarding.
