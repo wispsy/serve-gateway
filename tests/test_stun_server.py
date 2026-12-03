@@ -110,7 +110,8 @@ class ServiceTests(unittest.TestCase):
         transport = SimpleNamespace(get_write_buffer_size=lambda: 65536,
             sendto=lambda *args: sent.append(args), abort=lambda: aborted.append(True))
         owner = SimpleNamespace(service=StunService(), _closing=False, _transport=transport,
-            output_dropped=0, transport_errors=0, _closed=asyncio.Event(), _failed=False)
+            output_dropped=0, transport_errors=0, _closed=asyncio.Event(), _failed=False, ready=True)
+        owner.send = lambda packet, address: StunServer.send(owner, packet, address)
         protocol = _Protocol(owner)
         protocol.datagram_received(request(), ('192.0.2.1', 5000))
         self.assertEqual((owner.output_dropped, sent), (1, []))
