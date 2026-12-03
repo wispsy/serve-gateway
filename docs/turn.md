@@ -188,6 +188,31 @@ local fixture peers. The CLI prints only operator readiness/address/capacity,
 accepts an optional borrowed UDP `--fd`, and closes all owned sockets on TERM/INT.
 Do not expose an unqualified fixture to public traffic.
 
+### Protected health and metrics
+
+`--ready PATH`, `--heartbeat PATH` and `--metrics PATH` select independent local
+receipts. `SERVE_HEARTBEAT_PATH` supplies the heartbeat path when the flag is
+absent, matching the optional runner contract. Receipt paths must be distinct
+from each other and the credential/certificate/key inputs. Their parent
+directories must be private and owned; existing public files and symlinks are
+refused. Atomic replacements use mode 0600 and at most 4096 bytes. Normal shutdown
+removes only each last owned inode, preserving a different replacement owner.
+
+The readiness receipt identifies the current PID, explicitly selected listener
+addresses and capabilities after all listeners and the relay pool are ready.
+Heartbeat and aggregate metrics update every 100 ms. Heartbeats contain a local
+monotonic timestamp, readiness and a received-packet progress counter; metrics
+also contain the current PID and finite allocation/permission/channel/drop/byte
+counts. They omit account IDs, usernames, nonces, keys, peer addresses and data.
+No public HTTP health/credential/metrics listener is opened by the relay CLI.
+
+A supervisor must validate the current PID and heartbeat freshness; a stale
+receipt left by an abruptly killed process is not readiness for its replacement.
+Restart discards allocations, permission/channel state and nonce secrets. Clients
+must acquire a new allocation and renegotiate; active relay sessions do not
+migrate. [Optional browser configuration](signaling.md#optional-browser-relay-configuration)
+delivers temporary credentials through application authentication.
+
 Focused checks cover real IPv4/IPv6 allocations, independent credential key
 derivation, legacy/modern integrity, source-bound nonce renewal, bidirectional
 indications/channels, permission/channel/session expiry, account quotas,
@@ -207,3 +232,7 @@ uv run --locked python -W error -m unittest discover -s tests -p 'test_turn_stre
 
 Protocol references: [RFC 8489](https://www.rfc-editor.org/rfc/rfc8489.html),
 [RFC 8656](https://www.rfc-editor.org/rfc/rfc8656.html).
+
+[Relay qualification](relay-qualification.md) defines actual browser-selected
+relay and independently blocked UDP/TCP fallback acceptance and exact network
+boundaries.

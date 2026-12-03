@@ -1,0 +1,88 @@
+name: Browser relay network qualification
+
+on:
+  pull_request:
+    paths:
+      - src/serve_gateway/turn*.py
+      - src/serve_gateway/relay*.py
+      - src/serve_gateway/stun*.py
+      - src/serve_gateway/runtime_files.py
+      - src/serve_gateway/web/**
+      - src/serve_gateway/signaling_demo.py
+      - scripts/qualify_relay_network.py
+      - scripts/qualify_signaling.py
+      - .github/workflows/relay.yaml
+  push:
+    branches: [main]
+    paths:
+      - src/serve_gateway/turn*.py
+      - src/serve_gateway/relay*.py
+      - src/serve_gateway/stun*.py
+      - src/serve_gateway/runtime_files.py
+      - src/serve_gateway/web/**
+      - src/serve_gateway/signaling_demo.py
+      - scripts/qualify_relay_network.py
+      - scripts/qualify_signaling.py
+      - .github/workflows/relay.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-network-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browsers:
+    name: Chromium and Firefox relay fallback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      - name: Install the locked development packages
+        timeout-minutes: 3
+        run: |
+          python -m pip install uv==0.13.9
+          uv sync --locked --group browser-qualification --no-editable
+      - name: Install browser system libraries
+        timeout-minutes: 4
+        run: |
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          sources = Path('/etc/apt/sources.list.d/ubuntu.sources')
+          sources.write_text(sources.read_text().replace('http://azure.archive.ubuntu.com/ubuntu/', 'https://archive.ubuntu.com/ubuntu/'))
+          Path('/etc/apt/apt.conf.d/99-relay-download-limits').write_text('Acquire::Retries "2"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30";\n')
+          PY
+          uv run --locked --group browser-qualification --no-editable python -m playwright install-deps chromium firefox
+      - name: Download the exact Chromium and Firefox engines
+        timeout-minutes: 8
+        run: uv run --locked --group browser-qualification --no-editable python -m playwright install chromium firefox
+      - name: Install certificate and isolated-network tools
+        timeout-minutes: 3
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libnss3-tools iproute2 iptables
+      - name: Verify forced relay and UDP/TCP-blocked fallback in a private network
+        id: qualification
+        run: |
+          sudo unshare --net bash -c '
+            set -e
+            ip link set lo up
+            ip link add relay-fixture type dummy
+            ip address add 198.18.0.1/24 dev relay-fixture
+            ip link set relay-fixture up
+            ip route add default dev relay-fixture
+            printf "\n198.18.0.1 relay.test\n" >> /etc/hosts
+            exec runuser -u "$1" -- "$2" -I scripts/qualify_relay_network.py --require-installed --output reports/relay-network.json
+          ' bash "$(id -un)" "$PWD/.venv/bin/python"
+      - name: Retain the sanitized browser and constrained-network receipt
+        if: ${{ always() && steps.qualification.outcome != 'skipped' }}
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: relay-network
+          path: reports/relay-network.json
+          if-no-files-found: error

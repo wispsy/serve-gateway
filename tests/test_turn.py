@@ -419,15 +419,18 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_cli_uses_private_secret_and_stops_all_owned_ports(self):
         with tempfile.TemporaryDirectory() as temporary:
             key = Path(temporary) / 'secret'
+            ready, heartbeat, metrics = (Path(temporary) / name for name in ('ready', 'heartbeat', 'metrics'))
             key.write_bytes(b's' * 32)
             key.chmod(0o600)
             process = await asyncio.create_subprocess_exec(sys.executable, '-I', '-m', 'serve_gateway.turn_server',
                 '--secret-file', str(key), '--realm', 'relay.invalid', '--port', '0', '--allow-peer', '127.0.0.1/32',
+                '--ready', str(ready), '--heartbeat', str(heartbeat), '--metrics', str(metrics),
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
             try:
                 receipt = json.loads(await asyncio.wait_for(process.stdout.readline(), 5))
                 self.assertEqual(receipt['pid'], process.pid)
                 self.assertIn('turn-udp', receipt['capabilities'])
+                self.assertEqual(json.loads(ready.read_bytes())['pid'], process.pid)
                 issuer = SharedSecretCredentials(b's' * 32, realm='relay.invalid')
                 client = TurnClient(tuple(receipt['address']), issuer.issue('cli'))
                 try:
@@ -435,9 +438,18 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
                     relay = client.relay
                 finally:
                     client.close()
+                async with asyncio.timeout(2):
+                    while not metrics.exists() or json.loads(metrics.read_bytes())['received'] < 2:
+                        await asyncio.sleep(0.01)
+                for path in (ready, heartbeat, metrics):
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                    self.assertNotIn(b's' * 32, path.read_bytes())
+                self.assertTrue(json.loads(heartbeat.read_bytes())['ready'])
+                self.assertEqual(json.loads(metrics.read_bytes())['allocations'], 1)
                 process.send_signal(signal.SIGTERM)
                 stdout, stderr = await asyncio.wait_for(process.communicate(), 5)
                 self.assertEqual((process.returncode, stdout, stderr), (0, b'', b''))
+                self.assertTrue(all(not path.exists() for path in (ready, heartbeat, metrics)))
                 for address in (tuple(receipt['address']), relay):
                     rebound = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                     try:

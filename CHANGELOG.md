@@ -7,6 +7,8 @@
 - Independently owned UDP Binding service with finite source/transaction/rate/output budgets, retransmission/collision handling and cancellation-safe socket/CLI cleanup.
 - Authenticated TURN UDP allocations, temporary account-bound credentials, nonce renewal, permissions/channels and opaque bidirectional forwarding with finite port, byte and packet budgets.
 - Optional TCP/TLS client access to the same UDP relay pool with bounded framing, pre-handshake capacity reservation, certificate verification tests and immediate connection-owned allocation cleanup.
+- Explicit authenticated browser relay credentials with retained account issuance limits and protected PID/readiness/heartbeat/aggregate metric receipts for independent supervision.
+- Isolated Chromium/Firefox relay fallback and bounded parser/traffic/resource profiles with retained sanitized qualification receipts.
 
 ## Browser qualification — unreleased
 
