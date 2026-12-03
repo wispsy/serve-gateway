@@ -2,7 +2,9 @@
 
 import argparse
 import asyncio
+from collections import Counter
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 import hashlib
 import importlib.util
 from importlib.metadata import version
@@ -20,9 +22,9 @@ import time
 import traceback
 
 from serve_gateway.relay_credentials import SharedSecretCredentials
-from serve_gateway.stun import MessageClass, Method, StunMessage, decode, encode
+from serve_gateway.stun import AttributeType, MessageClass, Method, StunMessage, decode, decode_error, encode
 from serve_gateway.turn import PeerPolicy, RelayLimits
-from serve_gateway.turn_server import TurnServer
+from serve_gateway.turn_server import RelayAddress, TurnServer
 from serve_gateway.turn_stream import tls_context
 
 
@@ -184,6 +186,11 @@ async def exercise(root, contexts, relay, secret, urls, name, profile, report):
                 'signaling_offline_delivery': True, 'relay_bytes_increased': True,
                 'tcp_allocations': sum(session.client in relay.service._allocations for session in relay.streams[0]._sessions),
                 'tls_allocations': sum(session.client in relay.service._allocations for session in relay.streams[1]._sessions)}
+        except BaseException:
+            report['failure_snapshot'] = {'relay': asdict(relay.status), 'browser_states': [
+                await page.evaluate('''async () => ({state: document.getElementById('link-status').dataset.state,
+                    evidence: window.relayEvidence, proof: await window.demo.proof()})''') for page in pages]}
+            raise
         finally:
             for page in pages:
                 await page.close()
@@ -205,8 +212,21 @@ async def run(report, *, require_installed):
         ca, cert, key = certificates(root)
         issuer = SharedSecretCredentials(secret.read_bytes(), realm='relay.invalid')
         async with TurnServer(issuer, port=0, tcp_port=0, tls_port=0, ssl_context=tls_context(cert, key),
+                addresses=(RelayAddress('198.18.0.1'),),
                 relay_limits=RelayLimits(max_allocations=16, max_per_account=4),
-                peer_policy=PeerPolicy(('127.0.0.1/32',))) as relay:
+                peer_policy=PeerPolicy(('198.18.0.0/24',))) as relay:
+            outcomes = Counter()
+            original = relay.service.handle
+            def observed(packet, address, **options):
+                response = original(packet, address, **options)
+                if response is not None:
+                    parsed = decode(response)
+                    code = decode_error(parsed.get(AttributeType.ERROR_CODE))[0] if parsed.kind == MessageClass.ERROR else 'success'
+                    label = str(parsed.method) + ':' + str(code)
+                    outcomes[label if label in outcomes or len(outcomes) < 128 else 'other'] += 1
+                    report['control_outcomes'] = dict(outcomes)
+                return response
+            relay.service.handle = observed
             udp_port = relay.address[1]
             tcp_port, tls_port = (relay.stream_addresses[name][1] for name in ('tcp', 'tls'))
             udp_url, tcp_url, tls_url = (f'turn:127.0.0.1:{udp_port}?transport=udp',
@@ -226,6 +246,18 @@ async def run(report, *, require_installed):
             assert with_untrusted
             report['tls_verification'] = {'trusted_chain_and_name': True, 'untrusted_root_refused': True, 'browser_bypass': False}
             async with browser_pair(root, ca, report) as contexts:
+                for context in contexts:
+                    await context.add_init_script('''
+                        window.relayEvidence = {types: [], errors: [], states: []};
+                        const keep = (key, value) => { if (window.relayEvidence[key].length < 32) window.relayEvidence[key].push(value); };
+                        window.RTCPeerConnection = new Proxy(window.RTCPeerConnection, { construct(target, args) {
+                            const pc = Reflect.construct(target, args);
+                            pc.addEventListener('icecandidate', event => { if (event.candidate) keep('types', event.candidate.type); });
+                            pc.addEventListener('icecandidateerror', event => keep('errors', event.errorCode));
+                            pc.addEventListener('connectionstatechange', () => keep('states', pc.connectionState));
+                            return pc;
+                        }});
+                    ''')
                 await udp_probe(relay.address, available=True)
                 await exercise(root, contexts, relay, secret, (udp_url,), 'forced_udp', profile, report)
                 async with blocked(udp_port):
