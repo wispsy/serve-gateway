@@ -1,5 +1,10 @@
 # Release notes
 
+## First-party relay foundation — unreleased
+
+- Bounded STUN wire codec, standard-library HMAC/fingerprint verification and IPv4/IPv6 address helpers.
+- Published vectors, malformed-input and integrity-boundary regressions; no additional runtime dependency or core export change.
+
 ## Browser qualification — unreleased
 
 - Packaged bounded browser client and private loopback authentication/health fixture with explicit control opt-in.
