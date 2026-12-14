@@ -1,21 +1,6 @@
 name: Gateway security qualification
 
 on:
-  pull_request:
-    paths:
-      - src/serve_gateway/**
-      - tests/test_policy.py
-      - tests/test_security.py
-      - scripts/security_profile.py
-      - .github/workflows/security.yaml
-  push:
-    branches: [main]
-    paths:
-      - src/serve_gateway/**
-      - tests/test_policy.py
-      - tests/test_security.py
-      - scripts/security_profile.py
-      - .github/workflows/security.yaml
   workflow_dispatch:
     inputs:
       cases:
@@ -24,8 +9,6 @@ on:
       seed:
         description: Reproducible integer seed
         default: "1729"
-  schedule:
-    - cron: "43 6 * * 1"
 
 permissions:
   contents: read

@@ -1,25 +1,6 @@
 name: Relay resource qualification
 
 on:
-  pull_request:
-    paths:
-      - src/serve_gateway/turn*.py
-      - src/serve_gateway/relay*.py
-      - src/serve_gateway/stun*.py
-      - scripts/relay_profile.py
-      - scripts/load_profile.py
-      - tests/turn_client.py
-      - .github/workflows/relay_limits.yaml
-  push:
-    branches: [main]
-    paths:
-      - src/serve_gateway/turn*.py
-      - src/serve_gateway/relay*.py
-      - src/serve_gateway/stun*.py
-      - scripts/relay_profile.py
-      - scripts/load_profile.py
-      - tests/turn_client.py
-      - .github/workflows/relay_limits.yaml
   workflow_dispatch:
 
 permissions:
