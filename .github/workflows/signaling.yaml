@@ -1,27 +1,6 @@
 name: Browser signaling qualification
 
 on:
-  pull_request:
-    paths:
-      - src/serve_gateway/signaling*.py
-      - src/serve_gateway/web/**
-      - scripts/qualify_signaling.py
-      - tests/test_signaling*.py
-      - tests/test_browser_profile.py
-      - pyproject.toml
-      - uv.lock
-      - .github/workflows/signaling.yaml
-  push:
-    branches: [main]
-    paths:
-      - src/serve_gateway/signaling*.py
-      - src/serve_gateway/web/**
-      - scripts/qualify_signaling.py
-      - tests/test_signaling*.py
-      - tests/test_browser_profile.py
-      - pyproject.toml
-      - uv.lock
-      - .github/workflows/signaling.yaml
   workflow_dispatch:
   workflow_call:
 

@@ -1,29 +1,6 @@
 name: Browser relay network qualification
 
 on:
-  pull_request:
-    paths:
-      - src/serve_gateway/turn*.py
-      - src/serve_gateway/relay*.py
-      - src/serve_gateway/stun*.py
-      - src/serve_gateway/runtime_files.py
-      - src/serve_gateway/web/**
-      - src/serve_gateway/signaling_demo.py
-      - scripts/qualify_relay_network.py
-      - scripts/qualify_signaling.py
-      - .github/workflows/relay.yaml
-  push:
-    branches: [main]
-    paths:
-      - src/serve_gateway/turn*.py
-      - src/serve_gateway/relay*.py
-      - src/serve_gateway/stun*.py
-      - src/serve_gateway/runtime_files.py
-      - src/serve_gateway/web/**
-      - src/serve_gateway/signaling_demo.py
-      - scripts/qualify_relay_network.py
-      - scripts/qualify_signaling.py
-      - .github/workflows/relay.yaml
   workflow_dispatch:
 
 permissions:

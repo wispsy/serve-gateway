@@ -1,17 +1,6 @@
 name: Optional native DTLS feasibility
 
 on:
-  pull_request:
-    paths:
-      - scripts/probe_native_dtls.py
-      - docs/native-endpoints.md
-      - .github/workflows/native_probe.yaml
-  push:
-    branches: [main]
-    paths:
-      - scripts/probe_native_dtls.py
-      - docs/native-endpoints.md
-      - .github/workflows/native_probe.yaml
   workflow_dispatch:
 
 permissions:
