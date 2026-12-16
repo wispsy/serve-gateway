@@ -1,4 +1,12 @@
-# serve-gateway
+<table>
+  <tr>
+    <td><img src="https://raw.githubusercontent.com/wispsy/serve-gateway/main/docs/assets/serve-gateway-avatar.png" width="75" alt="serve-gateway mark" /></td>
+    <td>
+      <h1>serve-gateway</h1>
+      <a href="https://pypi.org/project/serve-gateway/"><img src="https://img.shields.io/pypi/v/serve-gateway" alt="PyPI version" /></a>
+    </td>
+  </tr>
+</table>
 
 Transport-independent peers, sessions, channels and bounded messaging, with an authenticated ASGI adapter and optional resumable sessions.
 
@@ -8,10 +16,13 @@ See [getting started and supported behavior](docs/README.md), the [coordinated i
 
 [Sustained messaging qualification](docs/load.md) provides reproducible mixed fan-out, session recovery and cross-worker resource measurements.
 
-Install the stable release with Python 3.14+:
+## Quickstart
+
+Install the stable release with Python 3.14 or later and check the available commands.
 
 ```sh
 python -m pip install serve-gateway==1.0.0
+serve-gateway --help
 ```
 
 For source development:
