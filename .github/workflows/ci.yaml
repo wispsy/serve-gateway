@@ -52,7 +52,8 @@ jobs:
           uv run --locked python -W error -m unittest discover -s tests -v
       - name: Build and verify installed wheel and source
         run: |
-          uv build
+          python -m pip install --require-hashes --only-binary=:all: -r .ci/bootstrap.txt
+          ev build --backend declared --dist dist .
           uv run --locked python scripts/check_distributions.py
       - name: Verify independent ASGI backends
         if: matrix.os == 'ubuntu-latest'
